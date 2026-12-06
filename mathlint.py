@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """mathlint — Zero-Dependency Unicode Math Homograph, PEP-3131 NFKC Collision,
-MathML Invisible-Operator & ISO 80000-2 SI Case-Space Linter.
+MathML Invisible-Operator, Trojan-Source Bidi & SI Unit-Case Linter.
 
 What this catches that standard linters miss:
   1. ML001-PEP3131-COLLISION:
@@ -11,11 +11,19 @@ What this catches that standard linters miss:
      Flags cross-script Cyrillic lookalikes (e.g. Cyrillic 'a'/'e'/'o'/'P'/'C')
      inside Python identifier names (supply-chain Trojan-Source defense).
   3. ML003-INVISIBLE-OP:
-     Flags invisible MathML operators (U+2061..U+2064) and bidi override/isolate
-     controls (U+202D, U+202E, U+2066, U+2067, U+2069) in code or documentation.
+     Flags invisible MathML operators (U+2061..U+2064) and every bidirectional
+     embedding, override and isolate control used by Trojan Source
+     (CVE-2021-42574: U+202A..U+202E, U+2066..U+2069) in code or documentation.
   4. ML004-SI-AMBIGUITY:
-     Flags ambiguous ISO 80000-2 SI unit tokens such as `Ms` (megaseconds vs
-     meter-seconds `m s`) or unspaced `M s` next to numeric quantities in prose.
+     Flags `Ms` and `M s` after a number in prose. `Ms` is the SI symbol for the
+     megasecond (prefix M, unit s; SI Brochure, 9th ed.; ISO 80000-1), so it is
+     well defined, but a megasecond is rare and `Ms` is far more often a case
+     slip for `ms` (millisecond), whose value is 10^9 times smaller. `M s` is
+     not an SI symbol at all: `M` alone is a prefix without a unit. Both are
+     flagged for a reader to confirm; neither is rewritten.
+  0. ML000-UNREADABLE:
+     A Python file the tokenizer cannot read is reported, not passed in silence:
+     a file this linter could not inspect is not a file it found clean.
 
 License: Apache-2.0 (Python 3.9+ stdlib only, exit code 0 = clean, 1 = findings).
 """
@@ -59,11 +67,16 @@ INVISIBLE_MATH_OPS: Dict[str, str] = {
     "\u2062": "U+2062 INVISIBLE TIMES",
     "\u2063": "U+2063 INVISIBLE SEPARATOR",
     "\u2064": "U+2064 INVISIBLE PLUS",
+    # The bidirectional controls of CVE-2021-42574 (Trojan Source), all nine.
+    "\u202A": "U+202A LEFT-TO-RIGHT EMBEDDING (Trojan Source)",
+    "\u202B": "U+202B RIGHT-TO-LEFT EMBEDDING (Trojan Source)",
+    "\u202C": "U+202C POP DIRECTIONAL FORMATTING (Trojan Source)",
+    "\u202D": "U+202D LEFT-TO-RIGHT OVERRIDE (Trojan Source)",
     "\u202E": "U+202E RIGHT-TO-LEFT OVERRIDE (Trojan Source)",
-    "\u202D": "U+202D LEFT-TO-RIGHT OVERRIDE",
-    "\u2066": "U+2066 LEFT-TO-RIGHT ISOLATE",
-    "\u2067": "U+2067 RIGHT-TO-LEFT ISOLATE",
-    "\u2069": "U+2069 POP DIRECTIONAL ISOLATE",
+    "\u2066": "U+2066 LEFT-TO-RIGHT ISOLATE (Trojan Source)",
+    "\u2067": "U+2067 RIGHT-TO-LEFT ISOLATE (Trojan Source)",
+    "\u2068": "U+2068 FIRST STRONG ISOLATE (Trojan Source)",
+    "\u2069": "U+2069 POP DIRECTIONAL ISOLATE (Trojan Source)",
 }
 
 SI_AMBIG_RE = re.compile(r"\b\d+(?:\.\d+)?\s+(Ms|M\s+s)\b")
@@ -111,8 +124,11 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
                                 f"Identifier {raw_name!r} contains {CONFUSABLE_CHARS[ch]}",
                             )
                         )
-    except (tokenize.TokenError, IndentationError):
-        pass
+    except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
+        findings.append(
+            Finding(str(path), getattr(exc, "lineno", None) or 0, "ML000-UNREADABLE",
+                    f"the tokenizer could not read this file ({type(exc).__name__}), so it was not inspected")
+        )
 
     for nfkc_name, raw_forms in raw_by_nfkc.items():
         if len(raw_forms) > 1:
@@ -140,7 +156,8 @@ def scan_generic_text(path: Path, text: str, check_si: bool = True) -> List[Find
                         str(path),
                         lineno,
                         "ML004-SI-AMBIGUITY",
-                        f"Ambiguous ISO 80000-2 SI unit token {m.group(0)!r} ('Ms' = megaseconds; use 'm s' or 'ms')",
+                        (f"Unit token {m.group(0)!r}: 'Ms' is the megasecond (10^6 s), most often a case slip for 'ms' "
+                         f"(10^-3 s); 'M s' is no SI symbol. Confirm the unit meant"),
                     )
                 )
     return findings
@@ -171,7 +188,7 @@ def scan_paths(paths: List[Path], exts: Set[str]) -> tuple[int, List[Finding]]:
 
 
 def main(argv: List[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="mathlint: Unicode math homograph, PEP-3131 NFKC, and SI unit linter")
+    ap = argparse.ArgumentParser(description="mathlint: Unicode math homograph, PEP-3131 NFKC, Trojan-Source bidi, and SI unit-case linter")
     ap.add_argument("paths", nargs="+", type=Path)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)

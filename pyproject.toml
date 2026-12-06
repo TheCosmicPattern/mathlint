@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mathlint"
-version = "1.0.0"
-description = "Zero-dependency linter for PEP-3131 NFKC identifier collisions, cross-script homographs, invisible MathML/bidi operators, and ISO 80000-2 SI unit ambiguities."
+version = "1.1.0"
+description = "Zero-dependency linter for PEP-3131 NFKC identifier collisions, cross-script homographs, invisible MathML operators, Trojan-Source bidi controls, and SI unit-case slips."
 readme = "README.md"
 authors = [{ name = "TheCosmicPattern" }]
 requires-python = ">=3.9"
@@ -18,11 +18,11 @@ keywords = [
   "homograph",
   "trojan-source",
   "mathml",
-  "iso-80000",
+  "si-units",
   "zero-dependencies",
 ]
 classifiers = [
-  "Development Status :: 5 - Production/Stable",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: Apache Software License",

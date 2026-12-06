@@ -39,20 +39,30 @@ class TestMathlint(unittest.TestCase):
         self.assertEqual(len(findings), 2)
         self.assertTrue(all(f.rule == "ML003-INVISIBLE-OP" for f in findings))
 
+        # Every one of the nine bidirectional controls of CVE-2021-42574 is caught, one line each.
+        nine = "".join(f"x{c}y\n" for c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+        self.assertEqual(len(mathlint.scan_generic_text(Path("bidi.md"), nine)), 9)
+
         # Clean twin: standard ASCII/Unicode math operators.
         clean = "x = a * b\n"
         self.assertEqual(mathlint.scan_generic_text(Path("clean.md"), clean), [])
 
     def test_ml004_si_ambiguity_and_clean_twin(self) -> None:
-        # Bad: '10 Ms' (megaseconds vs meter-seconds) and '5.0 M s'.
-        bad = "Duration 10 Ms and torque 5.0 M s.\n"
+        # Flagged: '10 Ms' (the megasecond, most often a slip for 'ms') and '5.0 M s' (no SI symbol).
+        bad = "Latency 10 Ms and interval 5.0 M s.\n"
         findings = mathlint.scan_generic_text(Path("bad.tex"), bad, check_si=True)
         self.assertEqual(len(findings), 2)
         self.assertTrue(all(f.rule == "ML004-SI-AMBIGUITY" for f in findings))
 
-        # Clean twin: lowercase 'ms' and 'm s'.
-        clean = "Duration 10 ms and spacing 5.0 m s.\n"
+        # Clean twin: 'ms' (millisecond) and 'm s' (metre second, a well-formed product).
+        clean = "Latency 10 ms and impulse density 5.0 m s.\n"
         self.assertEqual(mathlint.scan_generic_text(Path("clean.tex"), clean, check_si=True), [])
+
+    def test_ml000_unreadable_is_reported_and_clean_twin(self) -> None:
+        # An unterminated triple-quoted string stops the tokenizer: reported, not passed as clean.
+        findings = mathlint.scan_python_file(Path("broken.py"), 'x = """never closed\n')
+        self.assertEqual([f.rule for f in findings], ["ML000-UNREADABLE"])
+        self.assertEqual(mathlint.scan_python_file(Path("fine.py"), 'x = """closed"""\n'), [])
 
     def test_cli_json_and_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
