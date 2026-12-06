@@ -49,3 +49,7 @@ python3 -B -W error mathlint.py .
 ```
 
 Licensed under [Apache-2.0](LICENSE).
+
+## Living Open-Source Engineering
+
+*"The universe is open source now."* This is an iterative software and analytical-engineering project, not a frozen academic paper — continuously refined following the minimal packing relations until no findings remain. Anyone is welcome to use, fork, or adapt this work; please **reference back** and **feed findings, counterexamples, or improvements back in**.
