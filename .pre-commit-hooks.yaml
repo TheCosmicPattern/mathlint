@@ -1,0 +1,7 @@
+- id: mathlint
+  name: mathlint (PEP-3131, homograph, invisible MathML, SI unit lint)
+  description: Zero-dependency linter for PEP-3131 NFKC identifier collisions, cross-script homographs, invisible MathML/bidi characters, and ISO 80000-2 SI unit ambiguities.
+  entry: mathlint
+  language: python
+  types_or: [python, markdown, tex, rst]
+  require_serial: true
