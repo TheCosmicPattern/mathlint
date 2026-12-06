@@ -58,6 +58,6 @@ python3 -B -W error mathlint.py .
 
 Licensed under [Apache-2.0](LICENSE).
 
-## Open-Source & Iterative
+## Ongoing & Open
 
-*"The universe is open source now."* This repository is maintained like living open-source software — iterated continuously in the open as new tests, proofs, and refinements turn up, rather than waiting for a final static paper. You are welcome to use, fork, or build on anything here; if you do, linking back and feeding findings, counterexamples, or improvements back in helps make the shared work better for everyone.
+*"The universe is open source now."* `mathlint` grows directly out of real slips caught across 1,000+ files of code and LaTeX. If you run it on your own repository and hit a false positive, a missed Unicode confusable, or a new unit-case edge case, link back and feed the test case in so the ruleset gets sharper for everyone.
