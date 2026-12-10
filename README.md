@@ -10,7 +10,7 @@ Zero-dependency Python (`>= 3.9`) linter for Unicode math homographs, PEP-3131 N
 | `ML002-HOMOGRAPH-ID` | `.py` | Cross-script Cyrillic lookalikes inside Python identifier tokens. |
 | `ML003-INVISIBLE-OP` | `.py`, `.md`, `.tex`, `.rst` | Invisible MathML operators (`U+2061`–`U+2064`) and all nine bidirectional embedding, override and isolate controls of Trojan Source, CVE-2021-42574 (`U+202A`–`U+202E`, `U+2066`–`U+2069`). |
 | `ML004-SI-AMBIGUITY` | `.md`, `.tex`, `.rst` | `Ms` or `M s` after a number. `Ms` is the SI megasecond (SI Brochure, 9th ed.; ISO 80000-1), well defined but rare, and most often a case slip for `ms`, a value 10⁹ times smaller; `M s` is no SI symbol, `M` being a prefix without a unit. Flagged for a reader to confirm, never rewritten. |
-| `ML000-UNREADABLE` | `.py` | A file the tokenizer cannot read is reported rather than passed: a file not inspected is not a file found clean. |
+| `ML000-UNREADABLE` | `.py`, `.md`, `.tex`, `.rst` | A file that cannot be read or decoded (a Python file in the encoding its PEP 263 declaration names, UTF-8 otherwise), or that the tokenizer cannot read, is reported rather than passed; every run prints how many files it attempted, inspected and could not read. A file not inspected is not a file found clean. |
 
 ## Install & Usage
 

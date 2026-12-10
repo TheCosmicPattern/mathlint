@@ -30,6 +30,7 @@ License: Apache-2.0 (Python 3.9+ stdlib only, exit code 0 = clean, 1 = findings)
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -163,7 +164,28 @@ def scan_generic_text(path: Path, text: str, check_si: bool = True) -> List[Find
     return findings
 
 
-def scan_paths(paths: List[Path], exts: Set[str]) -> tuple[int, List[Finding]]:
+def read_source(fp: Path) -> tuple[str | None, str]:
+    """The text of a file as its own language declares it: a Python file in the encoding of its
+    PEP 263 coding declaration (UTF-8 when it has none), any other file as UTF-8. Returns
+    (None, reason) when the bytes cannot be read or decoded that way."""
+    try:
+        data = fp.read_bytes()
+    except OSError as exc:
+        return None, f"unreadable ({type(exc).__name__})"
+    encoding = "utf-8-sig"
+    if fp.suffix == ".py":
+        try:
+            encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+        except SyntaxError as exc:
+            return None, f"invalid coding declaration ({exc})"
+    try:
+        return data.decode(encoding), ""
+    except (UnicodeDecodeError, LookupError) as exc:
+        return None, f"cannot be decoded as {encoding} ({type(exc).__name__})"
+
+
+def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None) -> tuple[int, List[Finding]]:
+    unreadable = [] if unreadable is None else unreadable
     scanned = 0
     all_findings: List[Finding] = []
     for root in paths:
@@ -176,9 +198,12 @@ def scan_paths(paths: List[Path], exts: Set[str]) -> tuple[int, List[Finding]]:
         for fp in files:
             if fp.suffix not in exts:
                 continue
-            try:
-                text = fp.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
+            text, why = read_source(fp)
+            if text is None:
+                # A file that could not be read was not inspected, and is reported as such: a clean
+                # result must say how many files it did not look at (outside audit, 2026-12-09).
+                unreadable.append(str(fp))
+                all_findings.append(Finding(str(fp), 0, "ML000-UNREADABLE", f"not inspected: {why}"))
                 continue
             scanned += 1
             if fp.suffix == ".py":
@@ -192,13 +217,16 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("paths", nargs="+", type=Path)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"})
+    unreadable: List[str] = []
+    scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable)
     if args.json:
-        print(json.dumps({"scanned_files": scanned, "finding_count": len(findings), "findings": [asdict(f) for f in findings]}, indent=2))
+        print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable), "attempted_files": scanned + len(unreadable),
+                          "finding_count": len(findings), "findings": [asdict(f) for f in findings]}, indent=2))
     else:
         for f in findings:
             print(f"{f.path}:{f.line}: [{f.rule}] {f.message}")
-        print(f"Scanned {scanned} files; {len(findings)} findings.")
+        print(f"Scanned {scanned} file{'' if scanned == 1 else 's'} ({len(unreadable)} not readable, "
+              f"{scanned + len(unreadable)} attempted); {len(findings)} findings.")
     return 1 if findings else 0
 
 

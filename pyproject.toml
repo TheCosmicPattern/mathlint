@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mathlint"
-version = "1.1.0"
+version = "1.1.1"
 description = "Zero-dependency linter for PEP-3131 NFKC identifier collisions, cross-script homographs, invisible MathML operators, Trojan-Source bidi controls, and SI unit-case slips."
 readme = "README.md"
 authors = [{ name = "TheCosmicPattern" }]

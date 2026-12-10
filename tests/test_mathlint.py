@@ -64,6 +64,25 @@ class TestMathlint(unittest.TestCase):
         self.assertEqual([f.rule for f in findings], ["ML000-UNREADABLE"])
         self.assertEqual(mathlint.scan_python_file(Path("fine.py"), 'x = """closed"""\n'), [])
 
+    def test_declared_encoding_is_read_and_undecodable_file_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # A valid PEP 263 Latin-1 file is read in its declared encoding: inspected, clean.
+            (root / "latin.py").write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nx = 1\n")
+            buf = StringIO()
+            with redirect_stdout(buf):
+                rc = mathlint.main(["--json", str(root)])
+            payload = json.loads(buf.getvalue())
+            self.assertEqual((rc, payload["scanned_files"], payload["unreadable_files"]), (0, 1, 0))
+            # Twin: the same bytes with no declaration cannot be read as UTF-8; reported, not passed as clean.
+            (root / "bare.md").write_bytes(b"caf\xe9\n")
+            buf = StringIO()
+            with redirect_stdout(buf):
+                rc = mathlint.main(["--json", str(root)])
+            payload = json.loads(buf.getvalue())
+            self.assertEqual((rc, payload["unreadable_files"], payload["attempted_files"]), (1, 1, 2))
+            self.assertEqual(payload["findings"][0]["rule"], "ML000-UNREADABLE")
+
     def test_cli_json_and_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
