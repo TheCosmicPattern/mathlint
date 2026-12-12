@@ -57,7 +57,3 @@ python3 -B -W error mathlint.py .
 ```
 
 Licensed under [Apache-2.0](LICENSE).
-
-## Ongoing & Open
-
-*"The universe is open source now."* `mathlint` grows directly out of real slips caught across 1,000+ files of code and LaTeX. If you run it on your own repository and hit a false positive, a missed Unicode confusable, or a new unit-case edge case, link back and feed the test case in so the ruleset gets sharper for everyone.
