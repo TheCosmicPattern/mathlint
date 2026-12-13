@@ -1,8 +1,8 @@
 # `mathlint`
 
-**Why this exists:** Code, proofs, and technical specs silently lie whenever a parser or normalizer collapses two distinct symbols into one — Python PEP-3131 NFKC merges straight phi (`U+03D5`) and loopy phi (`U+03C6`), cross-script Cyrillic lookalikes slip past review, invisible MathML operators (`U+2061`–`U+2064`) and all nine Trojan Source bidi controls (`CVE-2021-42574`) disguise execution order, and `Ms` vs. `ms` shifts a physical quantity by $10^9\times$. Conservation of meaning breaks the moment raw distinctions are normalized away or unreadable files are quietly counted as clean.
+Zero-dependency Python (`>= 3.9`) and `pre-commit` static linter catching four classes of silent symbol corruption — PEP-3131 NFKC identifier collisions (`U+03D5` straight phi vs. `U+03C6` loopy phi), cross-script Cyrillic homographs, invisible MathML operators (`U+2061`–`U+2064`) + all nine Trojan Source bidi controls (`CVE-2021-42574`), and `Ms` vs. `ms` ($10^9\times$) SI unit-case slips — while **refusing to count an unreadable or undecodable file as scanned clean** (`ML000-UNREADABLE`).
 
-**Checkable in one command (`python3 -B -W error -m unittest discover -s tests -v && python3 -B -W error mathlint.py .`):** `mathlint` (Python `>= 3.9`, `0` dependencies) catches all four classes (`ML001–ML004`) **and refuses to count an unreadable or undecodable file as scanned clean** (`ML000-UNREADABLE`). Measured across `1,092` real files in eight public repositories, it flagged `1` place to look (a notation page intentionally demonstrating `U+2061`) — treating every hit as a human review point rather than an automatic rewrite or a fabricated false-positive rate.
+Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.com/TheCosmicPattern) repositories, `mathlint` flagged `1` place to inspect (a notation page deliberately demonstrating `U+2061`) — reporting every hit for human review rather than rewriting code or inventing a false-positive rate.
 
 ## Rules
 
