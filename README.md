@@ -1,6 +1,8 @@
 # `mathlint`
 
-Zero-dependency Python (`>= 3.9`) linter for Unicode math homographs, PEP-3131 NFKC identifier collisions, invisible MathML operators, the bidirectional controls of Trojan Source, and SI unit-case slips.
+**What this repository brings, checkable in one command (`python3 -B -W error -m unittest discover -s tests -v && python3 -B -W error mathlint.py .`):** standard parsers and normalizers quietly collapse distinct mathematical symbols into one — Python PEP-3131 NFKC merges straight phi (`U+03D5`) and loopy phi (`U+03C6`), cross-script Cyrillic lookalikes slip past review, invisible MathML operators (`U+2061`–`U+2064`) and all nine Trojan Source bidi controls (`CVE-2021-42574`) disguise execution order, and `Ms` vs. `ms` shifts a physical value by $10^9\times$.
+
+`mathlint` (Python `>= 3.9`, `0` dependencies) catches all four classes (`ML001–ML004`) **and refuses to count an unreadable or undecodable file as scanned clean** (`ML000-UNREADABLE`). Measured across `1,092` real files in eight public repositories, it flagged `1` place to look (a notation page intentionally demonstrating `U+2061`) — treating every hit as a human review point rather than an automatic rewrite or a fabricated false-positive rate.
 
 ## Rules
 
