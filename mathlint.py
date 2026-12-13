@@ -22,8 +22,10 @@ What this catches that standard linters miss:
      not an SI symbol at all: `M` alone is a prefix without a unit. Both are
      flagged for a reader to confirm; neither is rewritten.
   0. ML000-UNREADABLE:
-     A Python file the tokenizer cannot read is reported, not passed in silence:
-     a file this linter could not inspect is not a file it found clean.
+     Any `.py`, `.md`, `.tex`, or `.rst` file that cannot be read or decoded
+     (a Python file in the encoding its PEP 263 declaration names, UTF-8
+     otherwise), or a Python file the tokenizer cannot read, is reported rather
+     than passed in silence: a file not inspected is not a file found clean.
 
 License: Apache-2.0 (Python 3.9+ stdlib only, exit code 0 = clean, 1 = findings).
 """
