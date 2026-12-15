@@ -1,6 +1,8 @@
 # `mathlint`
 
-Zero-dependency Python (`>= 3.9`) and `pre-commit` static linter catching four classes of silent symbol corruption — PEP-3131 NFKC identifier collisions (`U+03D5` straight phi vs. `U+03C6` loopy phi), cross-script Cyrillic homographs, invisible MathML operators (`U+2061`–`U+2064`) + all nine Trojan Source bidi controls (`CVE-2021-42574`), and `Ms` vs. `ms` ($10^9\times$) SI unit-case slips — while **refusing to count an unreadable or undecodable file as scanned clean** (`ML000-UNREADABLE`).
+**Two visibly different Python names can become the same identifier. One changed letter in a time unit—`ms` to `Ms`—changes its value by a factor of `1,000,000,000`.** `mathlint` points to the source characters behind those discrepancies, Cyrillic lookalikes, invisible operators, and bidirectional text controls before they pass into a mathematical document or code review.
+
+Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no external dependencies. Findings ask for inspection rather than rewriting the source, and unreadable files are reported explicitly. The [rules below](#rules) state the covered characters and file types; this is a static check of those patterns, not a proof that every unflagged symbol is correct.
 
 Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.com/TheCosmicPattern) repositories, `mathlint` flagged `1` place to inspect (a notation page deliberately demonstrating `U+2061`) — reporting every hit for human review rather than rewriting code or inventing a false-positive rate.
 
