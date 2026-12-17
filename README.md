@@ -24,7 +24,13 @@ mathlint path/to/repo
 mathlint --json path/to/repo
 ```
 
-Exit code is `0` when clean and `1` when findings are present.
+Exit code 1 means there are findings, including incomplete inputs. A zero means no findings among the selected inputs. Check the counts before interpreting it. Directories are searched recursively for the four suffixes above. Hidden subdirectories, directory symlinks encountered during descent and bytecode caches are skipped. You can pass a hidden directory explicitly. Overlapping input paths can inspect the same file more than once.
+
+### What does zero mean here?
+
+An empty directory and a directory that could not be opened both provide zero files to inspect. Only the first warrants an empty inventory. The second produces ML000 and appears in the JSON field `unresolved_paths`. Its unknown contents contribute no invented file count. A missing named Python file is one known attempt. For known attempts, `attempted_files = scanned_files + unreadable_files`.
+
+If tokenization stops, the file counts as incomplete. A repeated invisible operator later on the same line can still produce two ML003 findings from the decoded text. Collision reports retain every observed spelling and position. Line and column numbers start at one and columns count source characters. The tokenizer determines which tokens are exposed as names. Equal normalized spellings alone say nothing about shared scope or intent.
 
 ### `pre-commit` Hook
 
@@ -37,7 +43,7 @@ Exit code is `0` when clean and `1` when findings are present.
 
 ## Measured on Real Repositories
 
-Run on fresh clones of eight public `TheCosmicPattern` repositories, 2026-12-06 (`.py`, `.md`, `.tex` and `.rst` files):
+These are historical results from 2026-12-06, before repeated invisible characters on one line were counted individually and incomplete tokenization was separated from a completed scan.
 
 | Repository | Files Scanned | Findings |
 |---|---:|---:|
@@ -51,7 +57,7 @@ Run on fresh clones of eight public `TheCosmicPattern` repositories, 2026-12-06 
 | `TheCosmicPattern/Rubicon` | 9 | 0 |
 | **Total** | **1,092** | **1** |
 
-The one finding is `ML003` on a notation page that writes `cos`, a real `U+2061` and `x` to show what an invisible operator is: the character is there, so the rule is right, and the page means it. A linter cannot tell a mention from a use, so a hit is a place to look, not a verdict. No false-positive *rate* is claimed: a rate needs flagged cases to divide by, and one was flagged. What the table shows is what the linter reports on 1,092 files of mathematical code and prose: one place to look.
+The one finding is `ML003` on a notation page that writes `cos`, a real `U+2061` and `x` to show what an invisible operator is: the character is there, so the rule is right, and the page means it. A linter cannot tell a mention from a use, so a hit is a place to look, not a verdict. To measure false positives, first define the event. Detecting a real code point and detecting an unintended use are different tasks. For the second, choose a unit such as a file and label intended uses independently, including unflagged files. The false-positive rate divides false alarms by all actual negatives, `FP/(FP+TN)`. Dividing by flagged files gives the false discovery proportion, `FP/(FP+TP)`. This scan did not establish those labels. What the table shows is what the linter reports on 1,092 files of mathematical code and prose: one place to look.
 
 ## Verification
 

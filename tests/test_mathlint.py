@@ -6,11 +6,57 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 import mathlint
 
 
 class TestMathlint(unittest.TestCase):
+    def report(self, *paths):
+        output = StringIO()
+        with redirect_stdout(output):
+            rc = mathlint.main(["--json", *map(str, paths)])
+        return rc, json.loads(output.getvalue())
+
+    def test_empty_missing_partial_and_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(self.report(root)[0], 0)
+            rc, missing = self.report(root / "gone.py", root / "unlocated")
+            self.assertEqual(rc, 1)
+            self.assertEqual(missing["unresolved_paths"], [str(root / "unlocated")])
+            self.assertEqual((missing["attempted_files"], missing["unreadable_files"]), (1, 1))
+            (root / "ok.md").write_text("examined", encoding="utf-8")
+            (root / "part.py").write_text('a = 1\nx = """\u2061\u2061', encoding="utf-8")
+            rc, part = self.report(root)
+            self.assertEqual(rc, 1)
+            self.assertEqual((part["attempted_files"], part["scanned_files"], part["unreadable_files"]), (2, 1, 1))
+            self.assertEqual([f["rule"][:5] for f in part["findings"]], ["ML000", "ML003", "ML003"])
+            self.assertEqual([f["message"].split()[-1] for f in part["findings"][1:]], ["8", "9"])
+
+    def test_directory_failure_and_explicit_hidden_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hidden = root / ".draft"
+            hidden.mkdir()
+            (hidden / "note.md").write_text("1 Ms", encoding="utf-8")
+            self.assertEqual(self.report(root)[1]["attempted_files"], 0)
+            self.assertEqual(self.report(hidden)[1]["scanned_files"], 1)
+            error = PermissionError(13, "denied", str(root))
+            with patch("os.scandir", side_effect=error):
+                rc, report = self.report(root)
+            self.assertEqual(rc, 1)
+            self.assertEqual(report["unresolved_paths"], [str(root)])
+            self.assertEqual(report["attempted_files"], 0)
+
+    def test_collision_keeps_repeated_occurrences_and_source_lines(self):
+        text = "# heading\u2028still a comment\r\n\u03d5 = \u03c6 + \u03d5\r\n"
+        found = mathlint.scan_python_file(Path("example.py"), text)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].line, 2)
+        self.assertIn("2:1, 2:9", found[0].message)
+        self.assertIn("2:5", found[0].message)
+
     def test_ml001_pep3131_collision_and_clean_twin(self) -> None:
         # Bad: straight phi (U+03D5) and loopy phi (U+03C6) fold to the same NFKC identifier.
         bad = "\u03d5 = 1\n\u03c6 = 2\n"

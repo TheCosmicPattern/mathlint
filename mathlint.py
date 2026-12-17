@@ -96,26 +96,17 @@ class Finding:
 def scan_python_file(path: Path, text: str) -> List[Finding]:
     findings: List[Finding] = []
     raw_by_nfkc: Dict[str, Set[str]] = {}
+    positions: Dict[str, List[str]] = {}
     first_line_by_nfkc: Dict[str, int] = {}
 
     # Inspect raw source identifier tokens BEFORE Python's PEP-3131 NFKC parser folds them.
     try:
-        lines = text.splitlines(keepends=True)
-        idx = 0
-
-        def readline() -> str:
-            nonlocal idx
-            if idx < len(lines):
-                s = lines[idx]
-                idx += 1
-                return s
-            return ""
-
-        for tok in tokenize.generate_tokens(readline):
+        for tok in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
             if tok.type == tokenize.NAME:
                 raw_name = tok.string
                 nfkc_name = unicodedata.normalize("NFKC", raw_name)
                 raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
+                positions.setdefault(raw_name, []).append(f"{tok.start[0]}:{tok.start[1]+1}")
                 first_line_by_nfkc.setdefault(nfkc_name, tok.start[0])
                 for ch in raw_name:
                     if ch in CONFUSABLE_CHARS:
@@ -130,7 +121,7 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
     except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
         findings.append(
             Finding(str(path), getattr(exc, "lineno", None) or 0, "ML000-UNREADABLE",
-                    f"the tokenizer could not read this file ({type(exc).__name__}), so it was not inspected")
+                    f"tokenization incomplete ({type(exc).__name__}). Earlier findings and text checks are retained")
         )
 
     for nfkc_name, raw_forms in raw_by_nfkc.items():
@@ -140,7 +131,8 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
                     str(path),
                     first_line_by_nfkc[nfkc_name],
                     "ML001-PEP3131-COLLISION",
-                    f"Distinct raw identifiers {sorted(raw_forms)} silently collapse to {nfkc_name!r} under PEP-3131 NFKC",
+                    f"Distinct identifiers normalize to {nfkc_name!r} under PEP-3131 NFKC. "
+                    + " | ".join(f"{name!r} at {', '.join(positions[name])}" for name in sorted(raw_forms)),
                 )
             )
     return findings
@@ -148,10 +140,11 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
 
 def scan_generic_text(path: Path, text: str, check_si: bool = True) -> List[Finding]:
     findings: List[Finding] = []
-    for lineno, line in enumerate(text.splitlines(), 1):
-        for ch, desc in INVISIBLE_MATH_OPS.items():
-            if ch in line:
-                findings.append(Finding(str(path), lineno, "ML003-INVISIBLE-OP", f"Hidden {desc}"))
+    for lineno, line in enumerate(io.StringIO(text, newline=None), 1):
+        for column, ch in enumerate(line, 1):
+            if ch in INVISIBLE_MATH_OPS:
+                findings.append(Finding(str(path), lineno, "ML003-INVISIBLE-OP",
+                                        f"Hidden {INVISIBLE_MATH_OPS[ch]} at column {column}"))
         if check_si:
             for m in SI_AMBIG_RE.finditer(line):
                 findings.append(
@@ -186,19 +179,38 @@ def read_source(fp: Path) -> tuple[str | None, str]:
         return None, f"cannot be decoded as {encoding} ({type(exc).__name__})"
 
 
-def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None) -> tuple[int, List[Finding]]:
+def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None,
+               directory_errors: List[str] | None = None) -> tuple[int, List[Finding]]:
     unreadable = [] if unreadable is None else unreadable
+    directory_errors = [] if directory_errors is None else directory_errors
     scanned = 0
     all_findings: List[Finding] = []
+
+    def walk_error(exc: OSError) -> None:
+        directory = str(exc.filename or root)
+        directory_errors.append(directory)
+        all_findings.append(Finding(directory, 0, "ML000-UNREADABLE",
+                                    f"cannot enumerate directory ({type(exc).__name__}). File count unknown"))
+
     for root in paths:
-        files = [root] if root.is_file() else [
-            Path(dp) / fn
-            for dp, _dns, fns in os.walk(root)
-            for fn in fns
-            if not any(part.startswith(".") or part == "__pycache__" for part in Path(dp).parts)
-        ]
+        if root.is_dir():
+            files = []
+            for dp, dirs, names in os.walk(root, onerror=walk_error):
+                dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
+                files.extend(Path(dp) / name for name in sorted(names))
+        elif root.is_file() or (not root.exists() and root.suffix in exts):
+            files = [root]
+        else:
+            directory_errors.append(str(root))
+            all_findings.append(Finding(str(root), 0, "ML000-UNREADABLE",
+                                        "input path unavailable. File count unknown"))
+            continue
         for fp in files:
             if fp.suffix not in exts:
+                continue
+            if fp.exists() and not fp.is_file():
+                unreadable.append(str(fp))
+                all_findings.append(Finding(str(fp), 0, "ML000-UNREADABLE", "not a regular file"))
                 continue
             text, why = read_source(fp)
             if text is None:
@@ -207,9 +219,14 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
                 unreadable.append(str(fp))
                 all_findings.append(Finding(str(fp), 0, "ML000-UNREADABLE", f"not inspected: {why}"))
                 continue
-            scanned += 1
+            token_findings = []
             if fp.suffix == ".py":
-                all_findings.extend(scan_python_file(fp, text))
+                token_findings = scan_python_file(fp, text)
+                all_findings.extend(token_findings)
+            if any(f.rule == "ML000-UNREADABLE" for f in token_findings):
+                unreadable.append(str(fp))
+            else:
+                scanned += 1
             all_findings.extend(scan_generic_text(fp, text, check_si=(fp.suffix in {".md", ".tex", ".rst"})))
     return scanned, all_findings
 
@@ -220,15 +237,18 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     unreadable: List[str] = []
-    scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable)
+    directory_errors: List[str] = []
+    scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable, directory_errors)
     if args.json:
         print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable), "attempted_files": scanned + len(unreadable),
+                          "unresolved_paths": directory_errors,
                           "finding_count": len(findings), "findings": [asdict(f) for f in findings]}, indent=2))
     else:
         for f in findings:
             print(f"{f.path}:{f.line}: [{f.rule}] {f.message}")
-        print(f"Scanned {scanned} file{'' if scanned == 1 else 's'} ({len(unreadable)} not readable, "
-              f"{scanned + len(unreadable)} attempted); {len(findings)} findings.")
+        print(f"Scanned {scanned} file{'' if scanned == 1 else 's'} ({len(unreadable)} incomplete, "
+              f"{scanned + len(unreadable)} attempted), {len(directory_errors)} unresolved paths, "
+              f"{len(findings)} findings.")
     return 1 if findings else 0
 
 
