@@ -25,8 +25,8 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.9"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install mathlint without external dependencies and smoke-test CLI
@@ -42,7 +42,7 @@ jobs:
     container:
       image: python:3.9
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install mathlint without external dependencies and smoke-test CLI (Python 3.9, Linux)
         run: |
           python3 -m pip install --no-deps -e .
