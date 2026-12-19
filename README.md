@@ -6,6 +6,8 @@ Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no exter
 
 Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.com/TheCosmicPattern) repositories, `mathlint` flagged `1` place to inspect (a notation page deliberately demonstrating `U+2061`) — reporting every hit for human review rather than rewriting code or inventing a false-positive rate.
 
+**Workshop connection.** A quiet lint run concerns the covered rules, not every possible distinction in the source. The [source-arity and retained-reading criterion](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#source-arity-and-retained-return) gives the precise fiber test for when a reading can determine another target. [Shared atlas](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#when-the-missing-relation-becomes-the-next-calculation).
+
 ## Rules
 
 | Rule | Target | What It Catches |
