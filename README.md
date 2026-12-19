@@ -1,12 +1,12 @@
-# `mathlint`
+# mathlint — catch invisible notation errors
 
-**Two visibly different Python names can become the same identifier. One changed letter in a time unit—`ms` to `Ms`—changes its value by a factor of `1,000,000,000`.** `mathlint` points to the source characters behind those discrepancies, Cyrillic lookalikes, invisible operators, and bidirectional text controls before they pass into a mathematical document or code review.
+A dependency-free static analyzer for Unicode identifier collisions, invisible mathematical notation, bidirectional controls and SI-prefix mistakes. It reports the source location and character, without automatically changing the text.
+
+**Two visibly different Python names can become the same identifier. One changed letter in a time unit—`ms` to `Ms`—changes its value by a factor of `1,000,000,000`.** Both are detectable at the source before they enter a mathematical document or code review.
 
 Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no external dependencies. Findings ask for inspection rather than rewriting the source, and unreadable files are reported explicitly. The [rules below](#rules) state the covered characters and file types; this is a static check of those patterns, not a proof that every unflagged symbol is correct.
 
 Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.com/TheCosmicPattern) repositories, `mathlint` flagged `1` place to inspect (a notation page deliberately demonstrating `U+2061`) — reporting every hit for human review rather than rewriting code or inventing a false-positive rate.
-
-**Workshop connection.** A quiet lint run concerns the covered rules, not every possible distinction in the source. The [source-arity and retained-reading criterion](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#source-arity-and-retained-return) gives the precise fiber test for when a reading can determine another target. [Shared atlas](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#when-the-missing-relation-becomes-the-next-calculation).
 
 ## Rules
 
@@ -69,3 +69,5 @@ python3 -B -W error mathlint.py .
 ```
 
 Licensed under [Apache-2.0](LICENSE).
+
+[Explore connected scenes](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#can-an-unchanged-address-make-a-difference) · [Workshop map](https://github.com/TheCosmicPattern/TheCosmicPattern).
