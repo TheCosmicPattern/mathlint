@@ -184,6 +184,9 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
     unreadable = [] if unreadable is None else unreadable
     directory_errors = [] if directory_errors is None else directory_errors
     scanned = 0
+    # A repeated traversal of the same path is not a second source occurrence.
+    # Distinct paths (including symlink spellings and equal-byte files) remain distinct.
+    seen_paths: Set[Path] = set()
     all_findings: List[Finding] = []
 
     def walk_error(exc: OSError) -> None:
@@ -208,6 +211,10 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
         for fp in files:
             if fp.suffix not in exts:
                 continue
+            key = fp.absolute()
+            if key in seen_paths:
+                continue
+            seen_paths.add(key)
             if fp.exists() and not fp.is_file():
                 unreadable.append(str(fp))
                 all_findings.append(Finding(str(fp), 0, "ML000-UNREADABLE", "not a regular file"))

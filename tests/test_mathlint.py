@@ -49,6 +49,21 @@ class TestMathlint(unittest.TestCase):
             self.assertEqual(report["unresolved_paths"], [str(root)])
             self.assertEqual(report["attempted_files"], 0)
 
+    def test_overlapping_search_paths_count_each_path_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            child = root / "a.md"
+            child.write_text("5 Ms", encoding="utf-8")
+            rc, report = self.report(root, child, root)
+            self.assertEqual(rc, 1)
+            self.assertEqual((report["scanned_files"], report["finding_count"]), (1, 1))
+            # Distinct occurrences have not disappeared just because their bytes match.
+            other = root / "b.md"
+            other.write_text("5 Ms", encoding="utf-8")
+            rc, report = self.report(root, child, other)
+            self.assertEqual((report["scanned_files"], report["finding_count"]), (2, 2))
+            self.assertEqual({f["path"] for f in report["findings"]}, {str(child), str(other)})
+
     def test_collision_keeps_repeated_occurrences_and_source_lines(self):
         text = "# heading\u2028still a comment\r\n\u03d5 = \u03c6 + \u03d5\r\n"
         found = mathlint.scan_python_file(Path("example.py"), text)
