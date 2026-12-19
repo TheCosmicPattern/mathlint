@@ -26,7 +26,7 @@ mathlint path/to/repo
 mathlint --json path/to/repo
 ```
 
-Exit code 1 means there are findings, including incomplete inputs. A zero means no findings among the selected inputs. Check the counts before interpreting it. Directories are searched recursively for the four suffixes above. Hidden subdirectories, directory symlinks encountered during descent and bytecode caches are skipped. You can pass a hidden directory explicitly. Overlapping input paths can inspect the same file more than once.
+Exit code 1 means there are findings, including incomplete inputs. A zero means no findings among the selected inputs. Check the counts before interpreting it. Directories are searched recursively for the four suffixes above. Hidden subdirectories, directory symlinks encountered during descent and bytecode caches are skipped. You can pass a hidden directory explicitly. Repeated traversal of the same absolute path is deduplicated. Distinct path spellings, including symlink paths, and distinct files with equal bytes are not merged.
 
 ### What does zero mean here?
 
