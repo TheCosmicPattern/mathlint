@@ -57,7 +57,7 @@ In `.pre-commit-config.yaml`, register the hook under `repos`.
 ```yaml
 repos:
   - repo: https://github.com/TheCosmicPattern/mathlint
-    rev: cc9bdec24786f5a47e26e5e73121f4cf7828fd6a
+    rev: 4436a478f9079b05e1b428253a9e9895052290d0
     hooks:
       - id: mathlint
 ```
