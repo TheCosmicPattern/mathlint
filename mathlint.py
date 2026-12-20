@@ -92,9 +92,10 @@ INVISIBLE_MATH_OPS: Dict[str, str] = {
 }
 
 SI_AMBIG_RE = re.compile(
-    r"(?<!\w)[+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?|\.\d+)"
+    r"(?<!\w)[+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|"
+    r"\d{1,3}(?:[ \u00a0\u2009\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?|\.\d+)"
     r"(?:[eE][+−-]?\d+)?"
-    r"\s+(Ms|M\s+s|[mM](?:Hz|S|W))\b"
+    r"(?P<separator>\s+)(?P<unit>Ms|M\s+s|[mM](?:Hz|S|W))\b"
 )
 
 
@@ -108,18 +109,19 @@ class Finding:
 
 def unit_findings(path, line, text, extended, offset=0, *, spaces_and_tabs=False):
     for match in SI_AMBIG_RE.finditer(text):
-        if spaces_and_tabs and any(c.isspace() and c not in " \t" for c in match[0]):
+        unit = match["unit"]
+        if spaces_and_tabs and any(c.isspace() and c not in " \t" for c in match["separator"] + unit):
             continue
-        if match[1] == "Ms":
+        if unit == "Ms":
             meaning = "Ms is a megasecond, a billion milliseconds"
-        elif match[1].endswith("s"):
+        elif unit.endswith("s"):
             meaning = "M is a prefix and must be attached to its unit"
         elif extended:
             meaning = "m and M mean milli and mega. Either can be intended"
         else:
             continue
         yield Finding(str(path), line, "ML004-SI-AMBIGUITY",
-                      f"Confirm {match[0]!r} at column {offset + match.start(1) + 1}. {meaning}.")
+                      f"Confirm {match[0]!r} at column {offset + match.start('unit') + 1}. {meaning}.")
 
 
 def _expression_names(tree):

@@ -295,12 +295,23 @@ class TestMathlint(unittest.TestCase):
         self.assertEqual(mathlint.scan_generic_text(Path("clean.tex"), clean, check_si=True), [])
 
     def test_si_warning_retains_the_written_quantity(self):
-        for quantity in ("-2.5e-3", "−2.5E−3", "+1,024.5", ".25", "0,25"):
+        for quantity in ("-2.5e-3", "−2.5E−3", "+1,024.5", ".25", "0,25",
+                         "−12\u202f345.5", "12\u2009345,5", "1 234 567", "10\u00a0000e3"):
             with self.subTest(quantity=quantity):
                 line = f"Delay {quantity} Ms"
                 finding, = mathlint.scan_generic_text(Path("units.md"), line)
                 self.assertIn(repr(quantity + " Ms"), finding.message)
                 self.assertIn(f"at column {line.index('Ms') + 1}.", finding.message)
+
+        for separator, expected in [(" ", 1), ("\u202f", 0)]:
+            source = f"# −12\u202f345{separator}Ms"
+            hits = mathlint.scan_python_file(Path("units.py"), source, python_time_units=True)
+            self.assertEqual(len(hits), expected)
+            if hits:
+                self.assertIn(repr(source[2:]), hits[0].message)
+        text = "12 and 345 Ms"
+        finding, = mathlint.scan_generic_text(Path("units.md"), text)
+        self.assertIn("'345 Ms'", finding.message)
 
     def test_ml000_unreadable_is_reported_and_clean_twin(self) -> None:
         # An unterminated triple-quoted string stops the tokenizer: reported, not passed as clean.

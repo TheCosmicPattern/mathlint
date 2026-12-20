@@ -38,6 +38,8 @@ A named pipe called `incoming.py` also counts as one incomplete input. Passing t
 
 ### What does a reported location mean?
 
+For a quantity written with grouped digits, the diagnostic quotes the sign and all groups and points to the unit. For example, the narrow no-break space in `−12 345.5` is inside the number. The space between that number and its unit is a separate part of the spelling.
+
 Use `--python-time-units` to review `Ms` and `M s` after numbers in Python comments and strings with space or tab separators. A quoted duration and a comment on the same line have distinct source columns. Use `--unit-case` for a wider review that includes milli and mega spellings for hertz, siemens and watts, as well as Unicode whitespace such as a narrow no-break space. The wider option includes the narrower check. The default Python scan omits both unit checks.
 
 Python normalizes the spellings `φ` and `ϕ` to the same identifier. If one module defines the first and a second module uses the other inside an f-string, each file alone can pass. Run `--cross-file` on both to see the original spellings and their locations. Inspect the import or binding at each location to decide whether they refer to the same object. Already verified locations remain in the report when tokenization stops later in a file.
