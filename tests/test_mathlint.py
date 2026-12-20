@@ -107,6 +107,26 @@ class TestMathlint(unittest.TestCase):
         literal = '\u03c6 = 1\ntext = f"\u03d5 {{\u03d5}}"\n'
         self.assertEqual(mathlint.scan_python_file(Path("literal.py"), literal), [])
 
+    def test_replacement_field_identifier_roles(self):
+        base, variant = "\u03c6", "\u03d5"
+        for expression in (
+            f"obj.{variant}",
+            f"call({variant}=1)",
+            f"(lambda {variant}: 0)(1)",
+            f"number:>{{obj.{variant}}}",
+        ):
+            with self.subTest(expression=expression):
+                source = f'{base} = 1\ntext = f"é {{{expression}}}"\n'
+                compile(source, "fields.py", "exec")
+                findings = mathlint.scan_python_file(Path("fields.py"), source)
+                self.assertEqual([f.rule for f in findings], ["ML001-PEP3131-COLLISION"])
+                self.assertIn(f"2:{source.splitlines()[1].index(variant)+1}", findings[0].message)
+        literal = f'{base} = 1\ntext = f"obj.{variant} call({variant}=1) lambda {variant}"\n'
+        self.assertEqual(mathlint.scan_python_file(Path("literal.py"), literal), [])
+        attribute = 'text = f"{obj.v\u0430lue}"\n'
+        self.assertEqual([f.rule for f in mathlint.scan_python_file(Path("attr.py"), attribute)],
+                         ["ML002-HOMOGRAPH-ID"])
+
     def test_hard_keyword_is_not_a_name_occurrence(self):
         source = "if True:\n    \uff49\uff46 = 1\n"
         compile(source, "kw.py", "exec")

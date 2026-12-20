@@ -5,10 +5,10 @@ MathML Invisible-Operator, Trojan-Source Bidi & SI Unit-Case Linter.
 What this catches that standard linters miss:
   1. ML001-PEP3131-COLLISION:
      Detects when two distinct raw source identifiers (e.g. straight phi U+03D5 vs loopy
-     phi U+03C6, or styled math bold P vs Latin P) silently collapse to the SAME Python
-     variable name after PEP-3131 NFKC normalization.
+     phi U+03C6, or styled math bold P vs Latin P) normalize to the same Python identifier spelling under PEP-3131.
+     Shared spelling does not establish shared binding.
   2. ML002-HOMOGRAPH-ID:
-     Flags cross-script Cyrillic lookalikes (e.g. Cyrillic 'a'/'e'/'o'/'P'/'C')
+     Flags listed Cyrillic lookalikes (e.g. Cyrillic 'a'/'e'/'o'/'P'/'C')
      inside Python identifier names (supply-chain Trojan-Source defense).
   3. ML003-INVISIBLE-OP:
      Flags invisible MathML operators (U+2061..U+2064) and every bidirectional
@@ -140,8 +140,9 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
         )
 
     # Python versions whose tokenizer returns one opaque STRING for an f-string
-    # do not expose its replacement-field NAME tokens. Recover actual Name
-    # occurrences using the parser's UTF-8 byte offsets, not its normalized ids.
+    # do not expose its replacement-field NAME tokens. Recover source
+    # identifiers using parser UTF-8 byte offsets, including names stored as
+    # string fields of AST nodes rather than separate Name expressions.
     # If a location cannot be verified against the original spelling, report it
     # as incomplete instead of fabricating a raw identifier.
     if opaque_fstring and not incomplete:
@@ -156,17 +157,39 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
                 if not isinstance(field, ast.FormattedValue):
                     continue
                 for node in ast.walk(field.value):
-                    if not isinstance(node, ast.Name):
+                    if isinstance(node, ast.Name):
+                        expected, edge = node.id, "span"
+                    elif isinstance(node, ast.Attribute):
+                        expected, edge = node.attr, "end"
+                    elif isinstance(node, ast.keyword) and node.arg is not None:
+                        expected, edge = node.arg, "start"
+                    elif isinstance(node, ast.arg):
+                        expected, edge = node.arg, "start"
+                    else:
                         continue
-                    line = node.lineno
-                    raw_line = lines[line-1].encode("utf-8")
+                    line = node.end_lineno if edge == "end" else node.lineno
+                    physical_line = lines[line-1]
+                    raw_line = physical_line.encode("utf-8")
                     try:
-                        raw_name = raw_line[node.col_offset:node.end_col_offset].decode("utf-8")
-                        col = len(raw_line[:node.col_offset].decode("utf-8"))
+                        if edge == "end":
+                            end = len(raw_line[:node.end_col_offset].decode("utf-8"))
+                            col = end
+                            while col > 0 and ("a" + physical_line[col-1]).isidentifier():
+                                col -= 1
+                        else:
+                            col = len(raw_line[:node.col_offset].decode("utf-8"))
+                            if edge == "span":
+                                end = len(raw_line[:node.end_col_offset].decode("utf-8"))
+                            else:
+                                end = col
+                                while end < len(physical_line) and ("a" + physical_line[end]).isidentifier():
+                                    end += 1
+                        raw_name = physical_line[col:end]
                     except UnicodeDecodeError:
                         raw_name, col = "", 0
-                    if (node.end_lineno != line or not raw_name.isidentifier()
-                            or unicodedata.normalize("NFKC", raw_name) != node.id):
+                    if ((edge == "span" and node.end_lineno != line)
+                            or not raw_name.isidentifier()
+                            or unicodedata.normalize("NFKC", raw_name) != expected):
                         findings.append(Finding(str(path), line, "ML000-UNREADABLE",
                                                 "replacement-field identifier location could not be verified"))
                         continue
