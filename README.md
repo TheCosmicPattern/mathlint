@@ -6,7 +6,7 @@ A dependency-free static analyzer for Unicode identifier collisions, invisible m
 
 Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no external dependencies. Findings ask for inspection rather than rewriting the source, and unreadable files are reported explicitly. The [rules below](#rules) state the covered characters and file types. An unflagged spacing can still change the native calculation: [arbitrary digit-block readings](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#what-can-the-spaces-and-digits-discern-together) can discern the digits and even the unknown radix without any unusual code point. This static analyzer does not test those arithmetic commitments.
 
-Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.com/TheCosmicPattern) repositories, `mathlint` flagged `1` place to inspect (a notation page deliberately demonstrating `U+2061`) — reporting every hit for human review rather than rewriting code or inventing a false-positive rate.
+The [historical scan](#measured-on-real-repositories) illustrates why a detected character is not necessarily an error: its only finding was a deliberate demonstration of an invisible operator.
 
 ## Rules
 
@@ -31,6 +31,8 @@ Exit code 1 means there are findings, including incomplete inputs. A zero means 
 ### What does zero mean here?
 
 An empty directory and a directory that could not be opened both provide zero files to inspect. Only the first warrants an empty inventory. The second produces ML000 and appears in the JSON field `unresolved_paths`. Its unknown contents contribute no invented file count. A missing named Python file is one known attempt. For known attempts, `attempted_files = scanned_files + unreadable_files`.
+
+### What does a reported location mean?
 
 If tokenization stops, the file counts as incomplete. A repeated invisible operator later on the same line can still produce two ML003 findings from the decoded text. Collision reports retain every observed spelling and position. Line and column numbers start at one and columns count source characters. The tokenizer exposes candidate identifier starts; contiguous Python identifier continuations in the actual physical source are retained even when the tokenizer divides them. For example a decomposed accented letter followed by `x1` may normalize to the same whole name as a precomposed accented letter followed by `x1`. A string or comment containing that spelling is not the same identifier occurrence. Equal normalized spellings alone say nothing about shared scope or intent. The same applies to an unchanged spelling or an unflagged space: its commitment can vary with surrounding or remote occurrences. In the [space-separated repunit calculation](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#when-do-different-spacings-first-yield-the-same-sum), every single gap toggle changes the sum, but changes at several gaps can be jointly governed by a gap left untouched. Use the [shared presentation-accountability skill and optional raw-span review](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/plugins/presentation-accountability/skills/presentation-accountability/SKILL.md) to investigate those actual relations. Neither this linter nor a byte-coverage check decides their meaning.
 
