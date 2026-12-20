@@ -34,7 +34,11 @@ An empty directory and a directory that could not be opened both provide zero fi
 
 ### What does a reported location mean?
 
-If tokenization stops, the file counts as incomplete. A repeated invisible operator later on the same line can still produce two ML003 findings from the decoded text. Collision reports retain every observed spelling and position. Line and column numbers start at one and columns count source characters. The tokenizer exposes candidate identifier starts; contiguous Python identifier continuations in the actual physical source are retained even when the tokenizer divides them. For example a decomposed accented letter followed by `x1` may normalize to the same whole name as a precomposed accented letter followed by `x1`. A string or comment containing that spelling is not the same identifier occurrence. Equal normalized spellings alone say nothing about shared scope, receiver, call signature or intent. `obj.name`, `call(name=1)` and `lambda name: 0` are distinct grammatical commitments even when their identifier spellings agree. The same applies to an unchanged spelling or an unflagged space: its commitment can vary with surrounding or remote occurrences. In the [space-separated repunit calculation](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#when-do-different-spacings-first-yield-the-same-sum), every single gap toggle changes the sum, but changes at several gaps can be jointly governed by a gap left untouched. Use the [shared presentation-accountability skill and optional raw-span review](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/plugins/presentation-accountability/skills/presentation-accountability/SKILL.md) to investigate those actual relations. Neither this linter nor a byte-coverage check decides their meaning.
+Line and column numbers start at one. Columns count source characters. A decomposed accented letter followed by `x1` and its precomposed spelling can name the same Python identifier. The report keeps each observed spelling and position, including continuations split by the tokenizer. A reviewer can then check the role at each location. An attribute in `obj.name`, a keyword in `call(name=1)`, and a parameter in `lambda name: 0` have different roles. A spelling inside a comment or literal has another role again.
+
+A file can yield both a finding and an incomplete scan. If tokenization stops, text inspection can still locate two invisible operators on the same line. In a nested format specification on CPython 3.9.6, the parser can place the outer name inside literal text while locating the inner attribute correctly. Mathlint reports ML000 for the unverified location and retains the collision at the verified one.
+
+Spacing can matter even in a file with no findings. In the repunit example, changing any single gap changes the sum. Whether several changes cancel can depend on a gap left untouched. The calculation establishes that dependence. [Worked spacing example](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#when-do-different-spacings-first-yield-the-same-sum) · [Reviewing source positions in context](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/plugins/presentation-accountability/skills/presentation-accountability/SKILL.md)
 
 ### `pre-commit` Hook
 
@@ -43,7 +47,7 @@ In `.pre-commit-config.yaml`, register the hook under `repos`.
 ```yaml
 repos:
   - repo: https://github.com/TheCosmicPattern/mathlint
-    rev: 0cb4b735836a8fa9bda44856b8c8fe2dba3a1f5f
+    rev: 887db55a940f1f28351d25c139c88fc78c5612fa
     hooks:
       - id: mathlint
 ```
@@ -66,7 +70,9 @@ These are historical results from 2026-12-06, before repeated invisible characte
 | `TheCosmicPattern/Rubicon` | 9 | 0 |
 | **Total** | **1,092** | **1** |
 
-The one finding is `ML003` on a notation page that writes `cos`, a real `U+2061` and `x` to show what an invisible operator is: the character is there, so the rule is right, and the page means it. A linter cannot tell a mention from a use, so a hit is a place to look, not a verdict. To measure false positives, first define the event. Detecting a real code point and detecting an unintended use are different tasks. For the second, choose a unit such as a file and label intended uses independently, including unflagged files. The false-positive rate divides false alarms by all actual negatives, `FP/(FP+TN)`. Dividing by flagged files gives the false discovery proportion, `FP/(FP+TP)`. This scan did not establish those labels. What the table shows is what the linter reports on 1,092 files of mathematical code and prose: one place to look.
+The notation page deliberately places the invisible function-application character (`U+2061`) between `cos` and `x`. The single ML003 finding located that character. Reading the example established why it was there.
+
+Estimating how often the tool flags unintended usage requires independent labels for the same unit throughout the sample, including unflagged files. For file-level labels, the false-positive rate is `FP/(FP+TN)` and the proportion of flagged files that are false alarms is `FP/(FP+TP)`. The table records scan results only.
 
 ## Verification
 

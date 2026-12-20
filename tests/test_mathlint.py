@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import tempfile
 import unittest
@@ -119,8 +120,16 @@ class TestMathlint(unittest.TestCase):
                 source = f'{base} = 1\ntext = f"é {{{expression}}}"\n'
                 compile(source, "fields.py", "exec")
                 findings = mathlint.scan_python_file(Path("fields.py"), source)
-                self.assertEqual([f.rule for f in findings], ["ML001-PEP3131-COLLISION"])
-                self.assertIn(f"2:{source.splitlines()[1].index(variant)+1}", findings[0].message)
+                expected = ["ML001-PEP3131-COLLISION"]
+                if expression.startswith("number:"):
+                    # Some parsers give the outer name a span inside the literal.
+                    # The nested attribute still has a verifiable source position.
+                    outer = next(n for n in ast.walk(ast.parse(source))
+                                 if isinstance(n, ast.Name) and n.id == "number")
+                    if ast.get_source_segment(source, outer) != "number":
+                        expected.insert(0, "ML000-UNREADABLE")
+                self.assertEqual([f.rule for f in findings], expected)
+                self.assertIn(f"2:{source.splitlines()[1].index(variant)+1}", findings[-1].message)
         literal = f'{base} = 1\ntext = f"obj.{variant} call({variant}=1) lambda {variant}"\n'
         self.assertEqual(mathlint.scan_python_file(Path("literal.py"), literal), [])
         attribute = 'text = f"{obj.v\u0430lue}"\n'
