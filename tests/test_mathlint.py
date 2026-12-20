@@ -179,6 +179,14 @@ class TestMathlint(unittest.TestCase):
         clean = "Latency 10 ms and impulse density 5.0 m s.\n"
         self.assertEqual(mathlint.scan_generic_text(Path("clean.tex"), clean, check_si=True), [])
 
+    def test_si_warning_retains_the_written_quantity(self):
+        for quantity in ("-2.5e-3", "−2.5E−3", "+1,024.5", ".25", "0,25"):
+            with self.subTest(quantity=quantity):
+                line = f"Delay {quantity} Ms"
+                finding, = mathlint.scan_generic_text(Path("units.md"), line)
+                self.assertIn(repr(quantity + " Ms"), finding.message)
+                self.assertIn(f"at column {line.index('Ms') + 1}.", finding.message)
+
     def test_ml000_unreadable_is_reported_and_clean_twin(self) -> None:
         # An unterminated triple-quoted string stops the tokenizer: reported, not passed as clean.
         findings = mathlint.scan_python_file(Path("broken.py"), 'x = """never closed\n')

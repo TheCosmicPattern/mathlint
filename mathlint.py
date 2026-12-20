@@ -83,7 +83,11 @@ INVISIBLE_MATH_OPS: Dict[str, str] = {
     "\u2069": "U+2069 POP DIRECTIONAL ISOLATE (Trojan Source)",
 }
 
-SI_AMBIG_RE = re.compile(r"\b\d+(?:\.\d+)?\s+(Ms|M\s+s)\b")
+SI_AMBIG_RE = re.compile(
+    r"(?<!\w)[+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?|\.\d+)"
+    r"(?:[eE][+−-]?\d+)?"
+    r"\s+(Ms|M\s+s)\b"
+)
 
 
 @dataclass
