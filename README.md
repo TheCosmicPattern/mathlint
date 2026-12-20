@@ -15,7 +15,7 @@ The [historical scan](#measured-on-real-repositories) illustrates why a detected
 | `ML001-PEP3131-COLLISION` | `.py` | Distinct identifier spellings with the same PEP-3131 normalized form. Names in f-string expressions count, including attributes, keyword arguments and lambda parameters. The same characters in literal text or escaped braces do not count. The rule reports source spellings and locations. Binding analysis and contextual soft keywords are outside its scope. |
 | `ML002-HOMOGRAPH-ID` | `.py` | Listed Cyrillic lookalikes in identifiers, and selected Greek lookalikes in names that also contain a Latin letter. A Greek omicron in a Latin name is reported. A Greek-only name is outside the mixed-name rule. |
 | `ML003-INVISIBLE-OP` | `.py`, `.md`, `.tex`, `.rst` | Reports the position of zero-width marks (`U+200B`–`U+200D`, `U+2060`, `U+FEFF`), invisible MathML operators (`U+2061`–`U+2064`) and bidi controls (`U+202A`–`U+202E`, `U+2066`–`U+2069`) in decoded text. A joiner can be intentional in a word or emoji. A leading Python UTF-8 encoding signature is consumed during decoding. |
-| `ML004-SI-AMBIGUITY` | `.md`, `.tex`, `.rst`, plus Python prose with `--unit-case` | Reports the column of the unit after a number. A megasecond (`Ms`) contains a billion milliseconds. In `M s`, the prefix stands alone. Confirm the intended unit in context. |
+| `ML004-SI-AMBIGUITY` | `.md`, `.tex`, `.rst`, plus Python prose with either unit option | Reports the column of the unit after a number. A megasecond (`Ms`) contains a billion milliseconds. In `M s`, the prefix stands alone. Confirm the intended unit in context. |
 | `ML000-UNREADABLE` | `.py`, `.md`, `.tex`, `.rst` | A file that cannot be read or decoded (a Python file in the encoding its PEP 263 declaration names, UTF-8 otherwise), or that the tokenizer cannot read, is reported rather than passed; every run prints how many files it attempted, inspected and could not read. A file not inspected is not a file found clean. |
 
 ## Install & Usage
@@ -36,7 +36,7 @@ An empty directory and a directory that could not be opened both provide zero fi
 
 ### What does a reported location mean?
 
-Use `--unit-case` when reviewing quantities. It adds milli and mega spellings for hertz, siemens and watts, and checks quantities in Python comments and strings as well as documentation. For example, in a quoted `2 mHz` the warning points to the lowercase prefix. Both milli and mega are legitimate. The surrounding calculation supplies the intended scale.
+Use `--python-time-units` to review `Ms` and `M s` after numbers in Python comments and strings with space or tab separators. A quoted duration and a comment on the same line have distinct source columns. Use `--unit-case` for a wider review that includes milli and mega spellings for hertz, siemens and watts, as well as Unicode whitespace such as a narrow no-break space. The wider option includes the narrower check. The default Python scan omits both unit checks.
 
 Python normalizes the spellings `φ` and `ϕ` to the same identifier. If one module defines the first and a second module uses the other inside an f-string, each file alone can pass. Run `--cross-file` on both to see the original spellings and their locations. Inspect the import or binding at each location to decide whether they refer to the same object. Already verified locations remain in the report when tokenization stops later in a file.
 

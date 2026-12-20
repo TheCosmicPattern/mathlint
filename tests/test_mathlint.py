@@ -12,6 +12,26 @@ import mathlint
 
 
 class TestMathlint(unittest.TestCase):
+    def test_time_units_in_python_prose(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "sample.py"
+            src.write_text("duration = '2 Ms'  # 3 mHz\n"
+                           "'4\tM\ts, 5\u202fMs, 6 ms'\n", encoding="utf-8")
+            for args, positions in [
+                ([], []),
+                (["--python-time-units"], [(1, 15), (2, 4)]),
+                (["--unit-case"], [(1, 15), (1, 24), (2, 4), (2, 11)]),
+                (["--unit-case", "--python-time-units"], [(1, 15), (1, 24), (2, 4), (2, 11)]),
+            ]:
+                with self.subTest(args=args):
+                    rc, result = self.report(*args, src)
+                    self.assertEqual(rc, int(bool(positions)))
+                    findings = result["findings"]
+                    self.assertEqual(len(findings), len(positions))
+                    for finding, (line, col) in zip(findings, positions):
+                        self.assertEqual((finding["rule"], finding["line"]), ("ML004-SI-AMBIGUITY", line))
+                        self.assertIn(f"at column {col}.", finding["message"])
+
     def test_unit_review_preserves_physical_positions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -46,6 +66,30 @@ class TestMathlint(unittest.TestCase):
             self.assertEqual({f["rule"][:5] for f in partial["findings"]}, {"ML000", "ML001"})
             second.write_text("φ = 2\n# ϕ\n", encoding="utf-8")
             self.assertEqual(self.report("--cross-file", root)[0], 0)
+
+    def test_scope_units_and_partial_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root/"a.py", root/"b.py"
+            signed = "-1,200 Ms"
+            a.write_text(f'ϕ=1\n"""delay\n{signed}"""\n# 1e3 Ms\u200b\n', encoding="utf-8-sig")
+            b.write_text("φ=2\nα_Α_mix=1\nmаth=3\n", encoding="utf-8")
+            (root/"paper.md").write_text("1,500 Ms and 2.5e2 mHz", encoding="utf-8")
+            self.assertEqual(self.report("--python-time-units", root)[1]["finding_count"], 6)
+            rc, data = self.report("--cross-file", "--unit-case", root)
+            self.assertEqual((rc, data["finding_count"]), (1, 8))
+            alias = next(f for f in data["findings"] if f["rule"].startswith("ML001"))
+            self.assertIn("b.py:1:1", alias["message"])
+            self.assertEqual((alias["path"], alias["line"]), (str(a), 1))
+            self.assertTrue(any(f["line"] == 3 and signed in f["message"] for f in data["findings"]))
+            b.write_text("φ=2\nx=(\n", encoding="utf-8")
+            partial = self.report("--cross-file", root)[1]
+            self.assertEqual(partial["unreadable_files"], 1)
+            self.assertTrue(any(f["rule"].startswith("ML001") for f in partial["findings"]))
+            b.write_text("σ=1\nΩ=2\n# 15 µs 12 mW 1 mHz\n", encoding="utf-8")
+            self.assertEqual(self.report(b)[0], 0)
+            b.write_text("# \u200b\u200c\u200d\u2060\ufeff", encoding="utf-8-sig")
+            self.assertEqual(self.report(b)[1]["finding_count"], 5)
 
     def report(self, *paths):
         output = StringIO()

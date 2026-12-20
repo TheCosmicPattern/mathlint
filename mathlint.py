@@ -106,8 +106,10 @@ class Finding:
     message: str
 
 
-def unit_findings(path, line, text, extended, offset=0):
+def unit_findings(path, line, text, extended, offset=0, *, spaces_and_tabs=False):
     for match in SI_AMBIG_RE.finditer(text):
+        if spaces_and_tabs and any(c.isspace() and c not in " \t" for c in match[0]):
+            continue
         if match[1] == "Ms":
             meaning = "Ms is a megasecond, a billion milliseconds"
         elif match[1].endswith("s"):
@@ -175,7 +177,8 @@ def _legacy_field_locations(token, record):
 
 
 
-def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False) -> List[Finding]:
+def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False,
+                     python_time_units=False) -> List[Finding]:
     findings: List[Finding] = []
     raw_by_nfkc: Dict[str, Set[str]] = {}
     positions: Dict[str, List[str]] = {}
@@ -212,16 +215,18 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
     opaque_fstrings = []
     incomplete = False
     prose_tokens = {tokenize.STRING, tokenize.COMMENT, getattr(tokenize, "FSTRING_MIDDLE", -1)}
-    source_lines = list(io.StringIO(text, newline=None)) if unit_case else []
+    review_prose = unit_case or python_time_units
+    source_lines = list(io.StringIO(text, newline=None)) if review_prose else []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
-            if unit_case and tok.type in prose_tokens:
+            if review_prose and tok.type in prose_tokens:
                 # Doubled braces can occupy different widths in an f-string
                 # token and the original text. Quote the physical source.
                 for line in range(tok.start[0], tok.end[0] + 1):
                     start = tok.start[1] if line == tok.start[0] else 0
                     end = tok.end[1] if line == tok.end[0] else None
-                    findings.extend(unit_findings(path, line, source_lines[line - 1][start:end], True, start))
+                    findings.extend(unit_findings(path, line, source_lines[line - 1][start:end],
+                                                  unit_case, start, spaces_and_tabs=not unit_case))
             if tok.type == tokenize.STRING and re.match(r"(?i)^(?:fr|rf|f)['\"]", tok.string):
                 opaque_fstrings.append(tok)
             if tok.type == tokenize.NAME and tok.start >= consumed_until:
@@ -304,7 +309,8 @@ def read_source(fp: Path) -> tuple[str | None, str]:
 
 
 def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None,
-               directory_errors: List[str] | None = None, *, cross_file=False, unit_case=False) -> tuple[int, List[Finding]]:
+               directory_errors: List[str] | None = None, *, cross_file=False, unit_case=False,
+               python_time_units=False) -> tuple[int, List[Finding]]:
     unreadable = [] if unreadable is None else unreadable
     directory_errors = [] if directory_errors is None else directory_errors
     scanned = 0
@@ -353,7 +359,8 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
                 continue
             token_findings = []
             if fp.suffix == ".py":
-                token_findings = scan_python_file(fp, text, occurrences=occurrences, unit_case=unit_case)
+                token_findings = scan_python_file(fp, text, occurrences=occurrences, unit_case=unit_case,
+                                                  python_time_units=python_time_units)
                 all_findings.extend(token_findings)
             if any(f.rule == "ML000-UNREADABLE" for f in token_findings):
                 unreadable.append(str(fp))
@@ -378,11 +385,14 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--cross-file", action="store_true", help="also report spellings in different files that normalize to the same identifier")
     ap.add_argument("--unit-case", action="store_true", help="review milli/mega units in prose, including Python comments and strings")
+    ap.add_argument("--python-time-units", action="store_true",
+                    help="review Ms and M s in Python comments and strings using spaces or tabs")
     args = ap.parse_args(argv)
     unreadable: List[str] = []
     directory_errors: List[str] = []
     scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable, directory_errors,
-                                   cross_file=args.cross_file, unit_case=args.unit_case)
+                                   cross_file=args.cross_file, unit_case=args.unit_case,
+                                   python_time_units=args.python_time_units)
     if args.json:
         print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable), "attempted_files": scanned + len(unreadable),
                           "unresolved_paths": directory_errors,
