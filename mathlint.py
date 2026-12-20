@@ -299,7 +299,10 @@ def read_source(fp: Path) -> tuple[str | None, str]:
     encoding = "utf-8-sig"
     if fp.suffix == ".py":
         try:
-            encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+            # The encoding cookie can be on either of the first two physical
+            # lines. BytesIO.readline alone treats a CR-only file as one line.
+            lines = (m[0] for m in re.finditer(rb"[^\r\n]*(?:\r\n?|\n|$)", data))
+            encoding, _ = tokenize.detect_encoding(lambda: next(lines, b""))
         except SyntaxError as exc:
             return None, f"invalid coding declaration ({exc})"
     try:

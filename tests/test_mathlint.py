@@ -306,6 +306,21 @@ class TestMathlint(unittest.TestCase):
         self.assertEqual([f.rule for f in findings], ["ML000-UNREADABLE"])
         self.assertEqual(mathlint.scan_python_file(Path("fine.py"), 'x = """closed"""\n'), [])
 
+    def test_encoding_cookie_on_second_physical_line(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "time.py"
+            for newline in (b"\r", b"\n", b"\r\n"):
+                with self.subTest(newline=newline):
+                    data = newline.join((b"#!/usr/bin/python", b"# coding: latin-1",
+                                         b"name = 'caf\xe9'  # 3 Ms", b""))
+                    compile(data, str(source), "exec")
+                    source.write_bytes(data)
+                    rc, report = self.report("--python-time-units", source)
+                    self.assertEqual((rc, report["scanned_files"], report["unreadable_files"]), (1, 1, 0))
+                    finding, = report["findings"]
+                    self.assertEqual((finding["rule"], finding["line"]), ("ML004-SI-AMBIGUITY", 3))
+                    self.assertIn("column 20.", finding["message"])
+
     def test_declared_encoding_is_read_and_undecodable_file_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
