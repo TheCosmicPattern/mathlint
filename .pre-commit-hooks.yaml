@@ -3,5 +3,5 @@
   description: Reports normalized identifier collisions, Cyrillic lookalikes, invisible operators, bidi controls, ambiguous time units and incomplete scans.
   entry: mathlint
   language: python
-  types_or: [python, markdown, tex, rst]
+  files: '\.(py|md|tex|rst)\Z'
   require_serial: true

@@ -38,12 +38,17 @@ If tokenization stops, the file counts as incomplete. A repeated invisible opera
 
 ### `pre-commit` Hook
 
+In `.pre-commit-config.yaml`, register the hook under `repos`:
+
 ```yaml
-- repo: https://github.com/TheCosmicPattern/mathlint
-  rev: main
-  hooks:
-    - id: mathlint
+repos:
+  - repo: https://github.com/TheCosmicPattern/mathlint
+    rev: main
+    hooks:
+      - id: mathlint
 ```
+
+Run `pre-commit run mathlint --all-files` to scan the tracked `.py`, `.md`, `.tex` and `.rst` files. An extensionless Python executable lies outside the scanner's current scope and the hook skips it.
 
 ## Measured on Real Repositories
 
