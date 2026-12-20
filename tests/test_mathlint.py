@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import json
 import tempfile
 import unittest
@@ -143,6 +142,17 @@ class TestMathlint(unittest.TestCase):
         literal = '\u03c6 = 1\ntext = f"\u03d5 {{\u03d5}}"\n'
         self.assertEqual(mathlint.scan_python_file(Path("literal.py"), literal), [])
 
+    def test_same_spelling_in_literal_and_converted_fields(self):
+        source = 'φ = 1\r\ns = f"""ϕ {{ϕ}}\r\n{ϕ!r} {φ:{ϕ}} {_mathlint_probe}"""\r\n'
+        occurrences = {}
+        findings = mathlint.scan_python_file(Path("places.py"), source, occurrences=occurrences)
+        self.assertEqual([f.rule for f in findings], ["ML001-PEP3131-COLLISION"])
+        self.assertEqual(sorted(occurrences["φ"]), [
+            ("places.py", 1, 1, "φ"), ("places.py", 3, 2, "ϕ"),
+            ("places.py", 3, 8, "φ"), ("places.py", 3, 11, "ϕ"),
+        ])
+        self.assertEqual(occurrences["_mathlint_probe"], [("places.py", 3, 16, "_mathlint_probe")])
+
     def test_replacement_field_identifier_roles(self):
         base, variant = "\u03c6", "\u03d5"
         for expression in (
@@ -155,15 +165,7 @@ class TestMathlint(unittest.TestCase):
                 source = f'{base} = 1\ntext = f"é {{{expression}}}"\n'
                 compile(source, "fields.py", "exec")
                 findings = mathlint.scan_python_file(Path("fields.py"), source)
-                expected = ["ML001-PEP3131-COLLISION"]
-                if expression.startswith("number:"):
-                    # Some parsers give the outer name a span inside the literal.
-                    # The nested attribute still has a verifiable source position.
-                    outer = next(n for n in ast.walk(ast.parse(source))
-                                 if isinstance(n, ast.Name) and n.id == "number")
-                    if ast.get_source_segment(source, outer) != "number":
-                        expected.insert(0, "ML000-UNREADABLE")
-                self.assertEqual([f.rule for f in findings], expected)
+                self.assertEqual([f.rule for f in findings], ["ML001-PEP3131-COLLISION"])
                 self.assertIn(f"2:{source.splitlines()[1].index(variant)+1}", findings[-1].message)
         literal = f'{base} = 1\ntext = f"obj.{variant} call({variant}=1) lambda {variant}"\n'
         self.assertEqual(mathlint.scan_python_file(Path("literal.py"), literal), [])

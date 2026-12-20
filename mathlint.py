@@ -40,6 +40,7 @@ import re
 import sys
 import tokenize
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Set
@@ -119,6 +120,66 @@ def unit_findings(path, line, text, extended, offset=0):
                       f"Confirm {match[0]!r} at column {offset + match.start(1) + 1}. {meaning}.")
 
 
+def _expression_names(tree):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            yield node.id
+        elif isinstance(node, ast.Attribute):
+            yield node.attr
+        elif isinstance(node, ast.keyword) and node.arg is not None:
+            yield node.arg
+        elif isinstance(node, ast.arg):
+            yield node.arg
+
+
+def _legacy_field_locations(token, record):
+    """Check a physical spelling by changing it in a parse-only copy of this token."""
+    source = token.string
+    names = Counter(_expression_names(ast.parse(source, mode="eval")))
+    if not names:
+        return True
+    marker = "_mathlint_probe"
+    while marker in names:
+        marker += "_"
+    found = Counter()
+    offset = 0
+    for row, line in enumerate(io.StringIO(source, newline=None)):
+        col = 0
+        while col < len(line):
+            if not line[col].isidentifier():
+                col += 1
+                continue
+            end = col + 1
+            while end < len(line) and ("a" + line[end]).isidentifier():
+                end += 1
+            spelling = line[col:end]
+            name = unicodedata.normalize("NFKC", spelling)
+            if found[name] < names[name]:
+                trial = source[:offset + col] + marker + source[offset + end:]
+                try:
+                    trial_names = Counter(_expression_names(ast.parse(trial, mode="eval")))
+                except (SyntaxError, ValueError, RecursionError):
+                    trial_names = Counter()
+                if trial_names[marker] == 1:
+                    del trial_names[marker]
+                    trial_names[name] += 1
+                    if trial_names == names:
+                        record(spelling, token.start[0] + row, col + (0 if row else token.start[1]))
+                        found[name] += 1
+                        if found == names:
+                            return True
+            col = end
+        offset += len(line)
+    return False
+
+
+# On some older CPython builds the byte span for a converted field starts in
+# the literal, even when an identically spelled name happens to be there.
+_LOCATION_EXAMPLE = "f'abc {sample!r}'"
+_SAMPLE_NAME = next(n for n in ast.walk(ast.parse(_LOCATION_EXAMPLE)) if isinstance(n, ast.Name))
+_NEEDS_FIELD_PROBE = ast.get_source_segment(_LOCATION_EXAMPLE, _SAMPLE_NAME) != "sample"
+
+
 def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False) -> List[Finding]:
     findings: List[Finding] = []
     raw_by_nfkc: Dict[str, Set[str]] = {}
@@ -153,7 +214,7 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
     # Inspect before PEP-3131 normalization. A combining continuation can be a
     # separate token; extend only along contiguous physical source characters.
     consumed_until = (0, 0)
-    opaque_fstring = False
+    opaque_fstrings = []
     incomplete = False
     prose_tokens = {tokenize.STRING, tokenize.COMMENT, getattr(tokenize, "FSTRING_MIDDLE", -1)}
     source_lines = list(io.StringIO(text, newline=None)) if unit_case else []
@@ -167,7 +228,7 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
                     end = tok.end[1] if line == tok.end[0] else None
                     findings.extend(unit_findings(path, line, source_lines[line - 1][start:end], True, start))
             if tok.type == tokenize.STRING and re.match(r"(?i)^(?:fr|rf|f)['\"]", tok.string):
-                opaque_fstring = True
+                opaque_fstrings.append(tok)
             if tok.type == tokenize.NAME and tok.start >= consumed_until:
                 end = tok.end[1]
                 while end < len(tok.line) and ("a" + tok.line[end]).isidentifier():
@@ -188,15 +249,24 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
     # string fields of AST nodes rather than separate Name expressions.
     # If a location cannot be verified against the original spelling, report it
     # as incomplete instead of fabricating a raw identifier.
-    if opaque_fstring and not incomplete:
+    if opaque_fstrings and not incomplete:
         try:
             tree = ast.parse(text)
         except (SyntaxError, ValueError, RecursionError) as exc:
             findings.append(Finding(str(path), getattr(exc, "lineno", None) or 0,
                                     "ML000-UNREADABLE", "replacement-field parsing incomplete"))
         else:
+            if _NEEDS_FIELD_PROBE:
+                for token in opaque_fstrings:
+                    try:
+                        complete = _legacy_field_locations(token, record)
+                    except (SyntaxError, ValueError, RecursionError):
+                        complete = False
+                    if not complete:
+                        findings.append(Finding(str(path), token.start[0], "ML000-UNREADABLE",
+                                                "replacement-field identifier location could not be verified"))
             lines = list(io.StringIO(text, newline=None))
-            for field in ast.walk(tree):
+            for field in (() if _NEEDS_FIELD_PROBE else ast.walk(tree)):
                 if not isinstance(field, ast.FormattedValue):
                     continue
                 for node in ast.walk(field.value):
