@@ -321,13 +321,18 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
     # A repeated traversal of the same path is not a second source occurrence.
     # Distinct paths (including symlink spellings and equal-byte files) remain distinct.
     seen_paths: Set[Path] = set()
+    unresolved: Set[Path] = set()
     all_findings: List[Finding] = []
 
+    def record_unresolved(path: Path, reason: str) -> None:
+        key = path.absolute()
+        if key not in unresolved:
+            unresolved.add(key)
+            directory_errors.append(str(path))
+            all_findings.append(Finding(str(path), 0, "ML000-UNREADABLE", reason + ". File count unknown"))
+
     def walk_error(exc: OSError) -> None:
-        directory = str(exc.filename or root)
-        directory_errors.append(directory)
-        all_findings.append(Finding(directory, 0, "ML000-UNREADABLE",
-                                    f"cannot enumerate directory ({type(exc).__name__}). File count unknown"))
+        record_unresolved(Path(exc.filename or root), f"cannot enumerate directory ({type(exc).__name__})")
 
     for root in paths:
         if root.is_dir():
@@ -338,9 +343,7 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
         elif root.suffix in exts or root.is_file():
             files = [root]
         else:
-            directory_errors.append(str(root))
-            all_findings.append(Finding(str(root), 0, "ML000-UNREADABLE",
-                                        "input path unavailable. File count unknown"))
+            record_unresolved(root, "input path unavailable")
             continue
         for fp in files:
             if fp.suffix not in exts:

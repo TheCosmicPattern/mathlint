@@ -102,9 +102,10 @@ class TestMathlint(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.assertEqual(self.report(root)[0], 0)
-            rc, missing = self.report(root / "gone.py", root / "unlocated")
+            rc, missing = self.report(root / "gone.py", root / "unlocated", root / "unlocated")
             self.assertEqual(rc, 1)
             self.assertEqual(missing["unresolved_paths"], [str(root / "unlocated")])
+            self.assertEqual(missing["finding_count"], 2)
             self.assertEqual((missing["attempted_files"], missing["unreadable_files"]), (1, 1))
             (root / "ok.md").write_text("examined", encoding="utf-8")
             (root / "part.py").write_text('a = 1\nx = """\u2061\u2061', encoding="utf-8")
@@ -124,9 +125,10 @@ class TestMathlint(unittest.TestCase):
             self.assertEqual(self.report(hidden)[1]["scanned_files"], 1)
             error = PermissionError(13, "denied", str(root))
             with patch("os.scandir", side_effect=error):
-                rc, report = self.report(root)
+                rc, report = self.report(root, root)
             self.assertEqual(rc, 1)
             self.assertEqual(report["unresolved_paths"], [str(root)])
+            self.assertEqual(report["finding_count"], 1)
             self.assertEqual(report["attempted_files"], 0)
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "requires named pipes")
