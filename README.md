@@ -38,12 +38,12 @@ If tokenization stops, the file counts as incomplete. A repeated invisible opera
 
 ### `pre-commit` Hook
 
-In `.pre-commit-config.yaml`, register the hook under `repos`:
+In `.pre-commit-config.yaml`, register the hook under `repos`.
 
 ```yaml
 repos:
   - repo: https://github.com/TheCosmicPattern/mathlint
-    rev: main
+    rev: 0cb4b735836a8fa9bda44856b8c8fe2dba3a1f5f
     hooks:
       - id: mathlint
 ```
