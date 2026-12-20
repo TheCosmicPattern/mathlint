@@ -12,7 +12,7 @@ Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.co
 
 | Rule | Target | What It Catches |
 |---|---|---|
-| `ML001-PEP3131-COLLISION` | `.py` | Distinct raw identifiers (e.g. `U+03D5` straight phi vs `U+03C6` loopy phi) that silently collapse to the same name under Python's PEP-3131 NFKC normalization. |
+| `ML001-PEP3131-COLLISION` | `.py` | Distinct raw identifier spellings (e.g. `U+03D5` straight phi vs `U+03C6` loopy phi) that collapse under Python’s PEP-3131 NFKC normalization. Hard keywords are not identifiers. On Python versions with opaque f-string tokens, actual replacement-field `Name` expressions are recovered from verified parser byte locations; literal portions are not names. Contextual soft keywords and full binding analysis are outside this rule. |
 | `ML002-HOMOGRAPH-ID` | `.py` | Cross-script Cyrillic lookalikes inside Python identifier tokens. |
 | `ML003-INVISIBLE-OP` | `.py`, `.md`, `.tex`, `.rst` | Invisible MathML operators (`U+2061`–`U+2064`) and all nine bidirectional embedding, override and isolate controls of Trojan Source, CVE-2021-42574 (`U+202A`–`U+202E`, `U+2066`–`U+2069`). |
 | `ML004-SI-AMBIGUITY` | `.md`, `.tex`, `.rst` | `Ms` or `M s` after a number. `Ms` is the SI megasecond (SI Brochure, 9th ed.; ISO 80000-1), well defined but rare, and most often a case slip for `ms`, a value 10⁹ times smaller; `M s` is no SI symbol, `M` being a prefix without a unit. Flagged for a reader to confirm, never rewritten. |

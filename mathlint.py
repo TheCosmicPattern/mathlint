@@ -32,6 +32,8 @@ License: Apache-2.0 (Python 3.9+ stdlib only, exit code 0 = clean, 1 = findings)
 from __future__ import annotations
 
 import argparse
+import ast
+import keyword
 import io
 import json
 import os
@@ -99,37 +101,77 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
     positions: Dict[str, List[str]] = {}
     first_line_by_nfkc: Dict[str, int] = {}
 
-    # Inspect raw source identifiers BEFORE Python's PEP-3131 NFKC parser folds them.
-    # A tokenizer can expose a valid combining continuation as a separate token.
-    # Use the actual contiguous physical source, not normalization or token concatenation across gaps.
+    # Source positions distinguish identifier occurrences, not merely their normalized spelling.
+    seen = set()
+
+    def record(raw_name, line, column):
+        if keyword.iskeyword(raw_name) or (line, column) in seen:
+            return
+        seen.add((line, column))
+        nfkc_name = unicodedata.normalize("NFKC", raw_name)
+        raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
+        positions.setdefault(raw_name, []).append(f"{line}:{column+1}")
+        first_line_by_nfkc[nfkc_name] = min(line, first_line_by_nfkc.get(nfkc_name, line))
+        for ch in raw_name:
+            if ch in CONFUSABLE_CHARS:
+                findings.append(Finding(str(path), line, "ML002-HOMOGRAPH-ID",
+                                        f"Identifier {raw_name!r} contains {CONFUSABLE_CHARS[ch]}"))
+
+    # Inspect before PEP-3131 normalization. A combining continuation can be a
+    # separate token; extend only along contiguous physical source characters.
     consumed_until = (0, 0)
+    opaque_fstring = False
+    incomplete = False
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
+            if tok.type == tokenize.STRING and re.match(r"(?i)^(?:fr|rf|f)['\"]", tok.string):
+                opaque_fstring = True
             if tok.type == tokenize.NAME and tok.start >= consumed_until:
                 end = tok.end[1]
                 while end < len(tok.line) and ("a" + tok.line[end]).isidentifier():
                     end += 1
                 raw_name = tok.line[tok.start[1]:end]
                 consumed_until = (tok.start[0], end)
-                nfkc_name = unicodedata.normalize("NFKC", raw_name)
-                raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
-                positions.setdefault(raw_name, []).append(f"{tok.start[0]}:{tok.start[1]+1}")
-                first_line_by_nfkc.setdefault(nfkc_name, tok.start[0])
-                for ch in raw_name:
-                    if ch in CONFUSABLE_CHARS:
-                        findings.append(
-                            Finding(
-                                str(path),
-                                tok.start[0],
-                                "ML002-HOMOGRAPH-ID",
-                                f"Identifier {raw_name!r} contains {CONFUSABLE_CHARS[ch]}",
-                            )
-                        )
+                record(raw_name, *tok.start)
     except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
+        incomplete = True
         findings.append(
             Finding(str(path), getattr(exc, "lineno", None) or 0, "ML000-UNREADABLE",
                     f"tokenization incomplete ({type(exc).__name__}). Earlier findings and text checks are retained")
         )
+
+    # Python versions whose tokenizer returns one opaque STRING for an f-string
+    # do not expose its replacement-field NAME tokens. Recover actual Name
+    # occurrences using the parser's UTF-8 byte offsets, not its normalized ids.
+    # If a location cannot be verified against the original spelling, report it
+    # as incomplete instead of fabricating a raw identifier.
+    if opaque_fstring and not incomplete:
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError, RecursionError) as exc:
+            findings.append(Finding(str(path), getattr(exc, "lineno", None) or 0,
+                                    "ML000-UNREADABLE", "replacement-field parsing incomplete"))
+        else:
+            lines = list(io.StringIO(text, newline=None))
+            for field in ast.walk(tree):
+                if not isinstance(field, ast.FormattedValue):
+                    continue
+                for node in ast.walk(field.value):
+                    if not isinstance(node, ast.Name):
+                        continue
+                    line = node.lineno
+                    raw_line = lines[line-1].encode("utf-8")
+                    try:
+                        raw_name = raw_line[node.col_offset:node.end_col_offset].decode("utf-8")
+                        col = len(raw_line[:node.col_offset].decode("utf-8"))
+                    except UnicodeDecodeError:
+                        raw_name, col = "", 0
+                    if (node.end_lineno != line or not raw_name.isidentifier()
+                            or unicodedata.normalize("NFKC", raw_name) != node.id):
+                        findings.append(Finding(str(path), line, "ML000-UNREADABLE",
+                                                "replacement-field identifier location could not be verified"))
+                        continue
+                    record(raw_name, line, col)
 
     for nfkc_name, raw_forms in raw_by_nfkc.items():
         if len(raw_forms) > 1:

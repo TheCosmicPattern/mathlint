@@ -98,6 +98,20 @@ class TestMathlint(unittest.TestCase):
         clean = "\u03c6 = 1\nprint(\u03c6)\n"
         self.assertEqual(mathlint.scan_python_file(Path("clean.py"), clean), [])
 
+    def test_replacement_fields_retain_actual_name_occurrences(self):
+        source = '\u03c6 = 1\ntext = f"é {\u03d5}"\n'
+        compile(source, "fields.py", "exec")
+        findings = mathlint.scan_python_file(Path("fields.py"), source)
+        self.assertEqual([f.rule for f in findings], ["ML001-PEP3131-COLLISION"])
+        self.assertIn("2:13", findings[0].message)
+        literal = '\u03c6 = 1\ntext = f"\u03d5 {{\u03d5}}"\n'
+        self.assertEqual(mathlint.scan_python_file(Path("literal.py"), literal), [])
+
+    def test_hard_keyword_is_not_a_name_occurrence(self):
+        source = "if True:\n    \uff49\uff46 = 1\n"
+        compile(source, "kw.py", "exec")
+        self.assertEqual(mathlint.scan_python_file(Path("kw.py"), source), [])
+
     def test_ml002_homograph_id_and_clean_twin(self) -> None:
         # Bad: Cyrillic 'a' (U+0430) inside an identifier.
         bad = "v\u0430lue = 42\n"
