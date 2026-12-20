@@ -13,6 +13,26 @@ import mathlint
 
 
 class TestMathlint(unittest.TestCase):
+    def test_cross_file_normalization_keeps_verified_occurrences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first, second = root / "a.py", root / "b.py"
+            first.write_text("φ = 1\n", encoding="utf-8")
+            second.write_text("text = f'{ϕ}'\n", encoding="utf-8")
+            self.assertEqual(self.report(root)[0], 0)
+            _, data = self.report("--cross-file", root, first)
+            self.assertEqual((data["scanned_files"], data["finding_count"]), (2, 1))
+            finding, = data["findings"]
+            self.assertEqual((finding["path"], finding["line"]), (str(first), 1))
+            self.assertEqual(finding["message"].count(f"{first}:1:1"), 1)
+            self.assertIn(f"'ϕ' at {second}:1:11", finding["message"])
+            second.write_text("ϕ = 2\nx = (\n", encoding="utf-8")
+            _, partial = self.report("--cross-file", root)
+            self.assertEqual(partial["unreadable_files"], 1)
+            self.assertEqual({f["rule"][:5] for f in partial["findings"]}, {"ML000", "ML001"})
+            second.write_text("φ = 2\n# ϕ\n", encoding="utf-8")
+            self.assertEqual(self.report("--cross-file", root)[0], 0)
+
     def report(self, *paths):
         output = StringIO()
         with redirect_stdout(output):

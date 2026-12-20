@@ -98,7 +98,7 @@ class Finding:
     message: str
 
 
-def scan_python_file(path: Path, text: str) -> List[Finding]:
+def scan_python_file(path: Path, text: str, *, occurrences=None) -> List[Finding]:
     findings: List[Finding] = []
     raw_by_nfkc: Dict[str, Set[str]] = {}
     positions: Dict[str, List[str]] = {}
@@ -112,6 +112,8 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
             return
         seen.add((line, column))
         nfkc_name = unicodedata.normalize("NFKC", raw_name)
+        if occurrences is not None:
+            occurrences.setdefault(nfkc_name, []).append((str(path), line, column + 1, raw_name))
         raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
         positions.setdefault(raw_name, []).append(f"{line}:{column+1}")
         first_line_by_nfkc[nfkc_name] = min(line, first_line_by_nfkc.get(nfkc_name, line))
@@ -256,10 +258,11 @@ def read_source(fp: Path) -> tuple[str | None, str]:
 
 
 def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None,
-               directory_errors: List[str] | None = None) -> tuple[int, List[Finding]]:
+               directory_errors: List[str] | None = None, *, cross_file=False) -> tuple[int, List[Finding]]:
     unreadable = [] if unreadable is None else unreadable
     directory_errors = [] if directory_errors is None else directory_errors
     scanned = 0
+    occurrences = {} if cross_file else None
     # A repeated traversal of the same path is not a second source occurrence.
     # Distinct paths (including symlink spellings and equal-byte files) remain distinct.
     seen_paths: Set[Path] = set()
@@ -304,13 +307,21 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
                 continue
             token_findings = []
             if fp.suffix == ".py":
-                token_findings = scan_python_file(fp, text)
+                token_findings = scan_python_file(fp, text, occurrences=occurrences)
                 all_findings.extend(token_findings)
             if any(f.rule == "ML000-UNREADABLE" for f in token_findings):
                 unreadable.append(str(fp))
             else:
                 scanned += 1
             all_findings.extend(scan_generic_text(fp, text, check_si=(fp.suffix in {".md", ".tex", ".rst"})))
+    for name, records in sorted((occurrences or {}).items()):
+        if len({path for path, _, _, _ in records}) < 2 or len({raw for _, _, _, raw in records}) < 2:
+            continue
+        records.sort()
+        first_path, first_line, _, _ = records[0]
+        locations = ", ".join(f"{raw!r} at {path}:{line}:{column}" for path, line, column, raw in records)
+        all_findings.append(Finding(first_path, first_line, "ML001-PEP3131-COLLISION",
+                                    f"Distinct spellings normalize to {name!r} across files. Check scope. {locations}"))
     return scanned, all_findings
 
 
@@ -318,10 +329,12 @@ def main(argv: List[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="mathlint: Unicode math homograph, PEP-3131 NFKC, Trojan-Source bidi, and SI unit-case linter")
     ap.add_argument("paths", nargs="+", type=Path)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--cross-file", action="store_true", help="also report spellings in different files that normalize to the same identifier")
     args = ap.parse_args(argv)
     unreadable: List[str] = []
     directory_errors: List[str] = []
-    scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable, directory_errors)
+    scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable, directory_errors,
+                                   cross_file=args.cross_file)
     if args.json:
         print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable), "attempted_files": scanned + len(unreadable),
                           "unresolved_paths": directory_errors,

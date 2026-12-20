@@ -24,6 +24,7 @@ The [historical scan](#measured-on-real-repositories) illustrates why a detected
 python3 -m pip install --no-deps -e .
 mathlint path/to/repo
 mathlint --json path/to/repo
+mathlint --cross-file src/ tests/
 ```
 
 Exit code 1 means there are findings, including incomplete inputs. A zero means no findings among the selected inputs. Check the counts before interpreting it. Directories are searched recursively for the four suffixes above. Hidden subdirectories, directory symlinks encountered during descent and bytecode caches are skipped. You can pass a hidden directory explicitly. Repeated traversal of the same absolute path is deduplicated. Distinct path spellings, including symlink paths, and distinct files with equal bytes are not merged.
@@ -33,6 +34,8 @@ Exit code 1 means there are findings, including incomplete inputs. A zero means 
 An empty directory and a directory that could not be opened both provide zero files to inspect. Only the first warrants an empty inventory. The second produces ML000 and appears in the JSON field `unresolved_paths`. Its unknown contents contribute no invented file count. A missing named Python file is one known attempt. For known attempts, `attempted_files = scanned_files + unreadable_files`.
 
 ### What does a reported location mean?
+
+Python normalizes the spellings `φ` and `ϕ` to the same identifier. If one module defines the first and a second module uses the other inside an f-string, each file alone can pass. Run `--cross-file` on both to see the original spellings and their locations. Inspect the import or binding at each location to decide whether they refer to the same object. Already verified locations remain in the report when tokenization stops later in a file.
 
 Line and column numbers start at one. Columns count source characters. A decomposed accented letter followed by `x1` and its precomposed spelling can name the same Python identifier. The report keeps each observed spelling and position, including continuations split by the tokenizer. A reviewer can then check the role at each location. An attribute in `obj.name`, a keyword in `call(name=1)`, and a parameter in `lambda name: 0` have different roles. A spelling inside a comment or literal has another role again.
 
