@@ -2,6 +2,7 @@
   name: mathlint (PEP-3131, homograph, invisible MathML, SI unit lint)
   description: Reports normalized identifier collisions, selected Cyrillic and Greek lookalikes, zero-width marks, invisible operators, bidi controls, ambiguous time units and incomplete scans.
   entry: mathlint
+  args: ['--']
   language: python
   files: '\.(py|md|tex|rst)\Z'
   require_serial: true
