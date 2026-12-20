@@ -86,7 +86,7 @@ INVISIBLE_MATH_OPS: Dict[str, str] = {
 SI_AMBIG_RE = re.compile(
     r"(?<!\w)[+−-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?|\.\d+)"
     r"(?:[eE][+−-]?\d+)?"
-    r"\s+(Ms|M\s+s)\b"
+    r"\s+(Ms|M\s+s|[mM](?:Hz|S|W))\b"
 )
 
 
@@ -98,7 +98,21 @@ class Finding:
     message: str
 
 
-def scan_python_file(path: Path, text: str, *, occurrences=None) -> List[Finding]:
+def unit_findings(path, line, text, extended, offset=0):
+    for match in SI_AMBIG_RE.finditer(text):
+        if match[1] == "Ms":
+            meaning = "Ms is a megasecond, a billion milliseconds"
+        elif match[1].endswith("s"):
+            meaning = "M is a prefix and must be attached to its unit"
+        elif extended:
+            meaning = "m and M mean milli and mega. Either can be intended"
+        else:
+            continue
+        yield Finding(str(path), line, "ML004-SI-AMBIGUITY",
+                      f"Confirm {match[0]!r} at column {offset + match.start(1) + 1}. {meaning}.")
+
+
+def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False) -> List[Finding]:
     findings: List[Finding] = []
     raw_by_nfkc: Dict[str, Set[str]] = {}
     positions: Dict[str, List[str]] = {}
@@ -127,8 +141,17 @@ def scan_python_file(path: Path, text: str, *, occurrences=None) -> List[Finding
     consumed_until = (0, 0)
     opaque_fstring = False
     incomplete = False
+    prose_tokens = {tokenize.STRING, tokenize.COMMENT, getattr(tokenize, "FSTRING_MIDDLE", -1)}
+    source_lines = list(io.StringIO(text, newline=None)) if unit_case else []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
+            if unit_case and tok.type in prose_tokens:
+                # Doubled braces can occupy different widths in an f-string
+                # token and the original text. Quote the physical source.
+                for line in range(tok.start[0], tok.end[0] + 1):
+                    start = tok.start[1] if line == tok.start[0] else 0
+                    end = tok.end[1] if line == tok.end[0] else None
+                    findings.extend(unit_findings(path, line, source_lines[line - 1][start:end], True, start))
             if tok.type == tokenize.STRING and re.match(r"(?i)^(?:fr|rf|f)['\"]", tok.string):
                 opaque_fstring = True
             if tok.type == tokenize.NAME and tok.start >= consumed_until:
@@ -215,7 +238,7 @@ def scan_python_file(path: Path, text: str, *, occurrences=None) -> List[Finding
     return findings
 
 
-def scan_generic_text(path: Path, text: str, check_si: bool = True) -> List[Finding]:
+def scan_generic_text(path: Path, text: str, check_si: bool = True, *, unit_case=False) -> List[Finding]:
     findings: List[Finding] = []
     for lineno, line in enumerate(io.StringIO(text, newline=None), 1):
         for column, ch in enumerate(line, 1):
@@ -223,17 +246,7 @@ def scan_generic_text(path: Path, text: str, check_si: bool = True) -> List[Find
                 findings.append(Finding(str(path), lineno, "ML003-INVISIBLE-OP",
                                         f"Hidden {INVISIBLE_MATH_OPS[ch]} at column {column}"))
         if check_si:
-            for m in SI_AMBIG_RE.finditer(line):
-                meaning = ("Ms is a megasecond, a billion milliseconds"
-                           if m[1] == "Ms" else "M is a prefix and must be attached to its unit")
-                findings.append(
-                    Finding(
-                        str(path),
-                        lineno,
-                        "ML004-SI-AMBIGUITY",
-                        f"Confirm {m[0]!r} at column {m.start(1) + 1}. {meaning}.",
-                    )
-                )
+            findings.extend(unit_findings(path, lineno, line, unit_case))
     return findings
 
 
@@ -258,7 +271,7 @@ def read_source(fp: Path) -> tuple[str | None, str]:
 
 
 def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None,
-               directory_errors: List[str] | None = None, *, cross_file=False) -> tuple[int, List[Finding]]:
+               directory_errors: List[str] | None = None, *, cross_file=False, unit_case=False) -> tuple[int, List[Finding]]:
     unreadable = [] if unreadable is None else unreadable
     directory_errors = [] if directory_errors is None else directory_errors
     scanned = 0
@@ -307,13 +320,14 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
                 continue
             token_findings = []
             if fp.suffix == ".py":
-                token_findings = scan_python_file(fp, text, occurrences=occurrences)
+                token_findings = scan_python_file(fp, text, occurrences=occurrences, unit_case=unit_case)
                 all_findings.extend(token_findings)
             if any(f.rule == "ML000-UNREADABLE" for f in token_findings):
                 unreadable.append(str(fp))
             else:
                 scanned += 1
-            all_findings.extend(scan_generic_text(fp, text, check_si=(fp.suffix in {".md", ".tex", ".rst"})))
+            all_findings.extend(scan_generic_text(fp, text, check_si=(fp.suffix in {".md", ".tex", ".rst"}),
+                                                  unit_case=unit_case))
     for name, records in sorted((occurrences or {}).items()):
         if len({path for path, _, _, _ in records}) < 2 or len({raw for _, _, _, raw in records}) < 2:
             continue
@@ -330,11 +344,12 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("paths", nargs="+", type=Path)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--cross-file", action="store_true", help="also report spellings in different files that normalize to the same identifier")
+    ap.add_argument("--unit-case", action="store_true", help="review milli/mega units in prose, including Python comments and strings")
     args = ap.parse_args(argv)
     unreadable: List[str] = []
     directory_errors: List[str] = []
     scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable, directory_errors,
-                                   cross_file=args.cross_file)
+                                   cross_file=args.cross_file, unit_case=args.unit_case)
     if args.json:
         print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable), "attempted_files": scanned + len(unreadable),
                           "unresolved_paths": directory_errors,

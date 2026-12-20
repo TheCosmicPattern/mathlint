@@ -13,6 +13,21 @@ import mathlint
 
 
 class TestMathlint(unittest.TestCase):
+    def test_unit_review_preserves_physical_positions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lines = ["x = '2 mHz'", "# 3 MW", "text = f'''{{braces}} 4 mHz {x}", "next −2.5e-3 MS'''"]
+            (root / "sample.py").write_bytes(("\r\n".join(lines) + "\r\n").encode())
+            (root / "paper.md").write_text("2 mW and 3 ms", encoding="utf-8")
+            self.assertEqual(self.report(root)[0], 0)
+            _, report = self.report("--unit-case", root)
+            self.assertEqual((report["scanned_files"], report["finding_count"]), (2, 5))
+            source = [f for f in report["findings"] if f["path"].endswith(".py")]
+            for line, finding, unit in zip(lines, source, ["mHz", "MW", "mHz", "MS"]):
+                self.assertIn(f"at column {line.index(unit) + 1}.", finding["message"])
+            self.assertEqual([f["line"] for f in source], [1, 2, 3, 4])
+            self.assertIn("−2.5e-3 MS", source[-1]["message"])
+
     def test_cross_file_normalization_keeps_verified_occurrences(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
