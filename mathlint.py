@@ -99,11 +99,18 @@ def scan_python_file(path: Path, text: str) -> List[Finding]:
     positions: Dict[str, List[str]] = {}
     first_line_by_nfkc: Dict[str, int] = {}
 
-    # Inspect raw source identifier tokens BEFORE Python's PEP-3131 NFKC parser folds them.
+    # Inspect raw source identifiers BEFORE Python's PEP-3131 NFKC parser folds them.
+    # A tokenizer can expose a valid combining continuation as a separate token.
+    # Use the actual contiguous physical source, not normalization or token concatenation across gaps.
+    consumed_until = (0, 0)
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
-            if tok.type == tokenize.NAME:
-                raw_name = tok.string
+            if tok.type == tokenize.NAME and tok.start >= consumed_until:
+                end = tok.end[1]
+                while end < len(tok.line) and ("a" + tok.line[end]).isidentifier():
+                    end += 1
+                raw_name = tok.line[tok.start[1]:end]
+                consumed_until = (tok.start[0], end)
                 nfkc_name = unicodedata.normalize("NFKC", raw_name)
                 raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
                 positions.setdefault(raw_name, []).append(f"{tok.start[0]}:{tok.start[1]+1}")

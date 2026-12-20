@@ -72,6 +72,21 @@ class TestMathlint(unittest.TestCase):
         self.assertIn("2:1, 2:9", found[0].message)
         self.assertIn("2:5", found[0].message)
 
+    def test_combining_continuations_keep_the_actual_identifier(self):
+        # Python's parser accepts both forms as the same full identifier,
+        # even if a tokenizer splits the combining mark into its own token.
+        decomposed = "e\u0301x1"
+        composed = "\u00e9x1"
+        source = f"{decomposed} = 1\n{composed} = 2\nprint({decomposed})\n"
+        compile(source, "candidate.py", "exec")
+        findings = mathlint.scan_python_file(Path("candidate.py"), source)
+        self.assertEqual([f.rule for f in findings], ["ML001-PEP3131-COLLISION"])
+        self.assertIn("1:1, 3:7", findings[0].message)
+        self.assertIn("2:1", findings[0].message)
+        # The same spelling inside a comment or string is not an identifier.
+        twin = f"{decomposed} = 1\n# {composed}\ntext = '{composed}'\n"
+        self.assertEqual(mathlint.scan_python_file(Path("twin.py"), twin), [])
+
     def test_ml001_pep3131_collision_and_clean_twin(self) -> None:
         # Bad: straight phi (U+03D5) and loopy phi (U+03C6) fold to the same NFKC identifier.
         bad = "\u03d5 = 1\n\u03c6 = 2\n"
