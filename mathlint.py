@@ -9,9 +9,9 @@ What this catches that standard linters miss:
      Shared spelling does not establish shared binding.
   2. ML002-HOMOGRAPH-ID:
      Flags listed Cyrillic lookalikes (e.g. Cyrillic 'a'/'e'/'o'/'P'/'C')
-     inside Python identifier names (supply-chain Trojan-Source defense).
+     inside Python identifiers, and selected Greek lookalikes in names containing Latin letters.
   3. ML003-INVISIBLE-OP:
-     Flags invisible MathML operators (U+2061..U+2064) and every bidirectional
+     Flags selected zero-width marks, invisible MathML operators (U+2061..U+2064) and every bidirectional
      embedding, override and isolate control used by Trojan Source
      (CVE-2021-42574: U+202A..U+202E, U+2066..U+2069) in code or documentation.
   4. ML004-SI-AMBIGUITY:
@@ -66,7 +66,14 @@ CONFUSABLE_CHARS: Dict[str, str] = {
     "\u0445": "Cyrillic ha (looks like Latin x)",
 }
 
+GREEK_LOOKALIKES = frozenset("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧο")
+
 INVISIBLE_MATH_OPS: Dict[str, str] = {
+    "\u200B": "U+200B ZERO WIDTH SPACE",
+    "\u200C": "U+200C ZERO WIDTH NON-JOINER",
+    "\u200D": "U+200D ZERO WIDTH JOINER",
+    "\u2060": "U+2060 WORD JOINER",
+    "\uFEFF": "U+FEFF ZERO WIDTH NO-BREAK SPACE",
     "\u2061": "U+2061 FUNCTION APPLICATION",
     "\u2062": "U+2062 INVISIBLE TIMES",
     "\u2063": "U+2063 INVISIBLE SEPARATOR",
@@ -131,7 +138,14 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
         raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
         positions.setdefault(raw_name, []).append(f"{line}:{column+1}")
         first_line_by_nfkc[nfkc_name] = min(line, first_line_by_nfkc.get(nfkc_name, line))
-        for ch in raw_name:
+        has_latin = any(
+            unicodedata.name(ch, "").startswith("LATIN ") for ch in raw_name
+        )
+        for index, ch in enumerate(raw_name):
+            if has_latin and ch in GREEK_LOOKALIKES:
+                findings.append(Finding(str(path), line, "ML002-HOMOGRAPH-ID",
+                                        "Mixed identifier {!r} contains U+{:04X} {} at column {}".format(
+                                            raw_name, ord(ch), unicodedata.name(ch), column + index + 1)))
             if ch in CONFUSABLE_CHARS:
                 findings.append(Finding(str(path), line, "ML002-HOMOGRAPH-ID",
                                         f"Identifier {raw_name!r} contains {CONFUSABLE_CHARS[ch]}"))

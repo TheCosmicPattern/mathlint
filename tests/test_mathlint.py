@@ -186,7 +186,20 @@ class TestMathlint(unittest.TestCase):
         clean = "value = 42\n"
         self.assertEqual(mathlint.scan_python_file(Path("clean.py"), clean), [])
 
+    def test_greek_lookalikes_in_mixed_names(self) -> None:
+        text = "é = f'{vοlt}'\nΟ = 2\nvolt = 3\nlabel = 'vοlt'\n"
+        findings = mathlint.scan_python_file(Path("mixed.py"), text)
+        self.assertEqual([f.rule for f in findings], ["ML002-HOMOGRAPH-ID"])
+        self.assertIn("U+03BF", findings[0].message)
+        self.assertIn("column 9", findings[0].message)
+
     def test_ml003_invisible_math_op_and_clean_twin(self) -> None:
+        marks = "\u200b\u200c\u200d\u2060\ufeff"
+        extra = mathlint.scan_generic_text(Path("marks.md"), marks)
+        self.assertEqual([f.rule for f in extra], ["ML003-INVISIBLE-OP"] * 5)
+        for col, (mark, finding) in enumerate(zip(marks, extra), 1):
+            self.assertIn("U+{:04X}".format(ord(mark)), finding.message)
+            self.assertIn("column {}".format(col), finding.message)
         # Bad: U+2062 INVISIBLE TIMES and U+202E RIGHT-TO-LEFT OVERRIDE.
         bad = "x = a\u2062b\n# \u202e\n"
         findings = mathlint.scan_generic_text(Path("bad.md"), bad)
