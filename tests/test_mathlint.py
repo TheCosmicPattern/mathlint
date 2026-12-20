@@ -138,11 +138,13 @@ class TestMathlint(unittest.TestCase):
         self.assertEqual(mathlint.scan_generic_text(Path("clean.md"), clean), [])
 
     def test_ml004_si_ambiguity_and_clean_twin(self) -> None:
-        # Flagged: '10 Ms' (the megasecond, most often a slip for 'ms') and '5.0 M s' (no SI symbol).
+        # One prefix is attached and the other is separated.
         bad = "Latency 10 Ms and interval 5.0 M s.\n"
         findings = mathlint.scan_generic_text(Path("bad.tex"), bad, check_si=True)
         self.assertEqual(len(findings), 2)
         self.assertTrue(all(f.rule == "ML004-SI-AMBIGUITY" for f in findings))
+        self.assertIn("column 12. Ms is a megasecond", findings[0].message)
+        self.assertIn("column 32. M is a prefix", findings[1].message)
 
         # Clean twin: 'ms' (millisecond) and 'm s' (metre second, a well-formed product).
         clean = "Latency 10 ms and impulse density 5.0 m s.\n"

@@ -17,8 +17,7 @@ What this catches that standard linters miss:
   4. ML004-SI-AMBIGUITY:
      Flags `Ms` and `M s` after a number in prose. `Ms` is the SI symbol for the
      megasecond (prefix M, unit s; SI Brochure, 9th ed.; ISO 80000-1), so it is
-     well defined, but a megasecond is rare and `Ms` is far more often a case
-     slip for `ms` (millisecond), whose value is 10^9 times smaller. `M s` is
+     well defined, and its value is 10^9 times that of `ms` (millisecond). `M s` is
      not an SI symbol at all: `M` alone is a prefix without a unit. Both are
      flagged for a reader to confirm; neither is rewritten.
   0. ML000-UNREADABLE:
@@ -196,13 +195,14 @@ def scan_generic_text(path: Path, text: str, check_si: bool = True) -> List[Find
                                         f"Hidden {INVISIBLE_MATH_OPS[ch]} at column {column}"))
         if check_si:
             for m in SI_AMBIG_RE.finditer(line):
+                meaning = ("Ms is a megasecond, a billion milliseconds"
+                           if m[1] == "Ms" else "M is a prefix and must be attached to its unit")
                 findings.append(
                     Finding(
                         str(path),
                         lineno,
                         "ML004-SI-AMBIGUITY",
-                        (f"Unit token {m.group(0)!r}: 'Ms' is the megasecond (10^6 s), most often a case slip for 'ms' "
-                         f"(10^-3 s); 'M s' is no SI symbol. Confirm the unit meant"),
+                        f"Confirm {m[0]!r} at column {m.start(1) + 1}. {meaning}.",
                     )
                 )
     return findings
