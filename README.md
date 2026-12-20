@@ -53,12 +53,14 @@ In `.pre-commit-config.yaml`, register the hook under `repos`.
 ```yaml
 repos:
   - repo: https://github.com/TheCosmicPattern/mathlint
-    rev: 239302cd8f85c63909b261d54299cb938e70b573
+    rev: 479778a365e253362ca0a12d1e21cc00f139dddb
     hooks:
       - id: mathlint
 ```
 
 Run `pre-commit run mathlint --all-files` to scan the tracked `.py`, `.md`, `.tex` and `.rst` files. An extensionless Python executable lies outside the scanner's current scope and the hook skips it.
+
+Add `args: [--python-time-units]` under `id: mathlint` to check time units in Python comments and strings in the same run.
 
 Cross-file review needs the relevant files together. For example, under `id: mathlint`, set `pass_filenames: false` and `args: [--cross-file, src, tests]` in a project with those directories. When a matching file triggers the hook, that invocation inspects both directories, including their unmodified files. Choose directories whose spellings you want to compare.
 
