@@ -34,6 +34,8 @@ Exit code 1 means there are findings, including incomplete inputs. A zero means 
 
 An empty directory and a directory that could not be opened both provide zero files to inspect. Only the first warrants an empty inventory. The second produces ML000 and appears in the JSON field `unresolved_paths`. Its unknown contents contribute no invented file count. A missing named Python file is one known attempt. For known attempts, `attempted_files = scanned_files + unreadable_files`.
 
+A named pipe called `incoming.py` also counts as one incomplete input. Passing the pipe, its directory, or both reports the same path once. The scan does not open the pipe or wait for a writer.
+
 ### What does a reported location mean?
 
 Use `--python-time-units` to review `Ms` and `M s` after numbers in Python comments and strings with space or tab separators. A quoted duration and a comment on the same line have distinct source columns. Use `--unit-case` for a wider review that includes milli and mega spellings for hertz, siemens and watts, as well as Unicode whitespace such as a narrow no-break space. The wider option includes the narrower check. The default Python scan omits both unit checks.

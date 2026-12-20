@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -127,6 +128,24 @@ class TestMathlint(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertEqual(report["unresolved_paths"], [str(root)])
             self.assertEqual(report["attempted_files"], 0)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires named pipes")
+    def test_named_pipe_counts_once_for_direct_and_directory_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pipe = root / "incoming.py"
+            os.mkfifo(pipe)
+            for paths in [(pipe,), (root,), (pipe, root), (root, pipe)]:
+                with self.subTest(paths=paths):
+                    code, report = self.report(*paths)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(report["attempted_files"], 1)
+                    self.assertEqual(report["unreadable_files"], 1)
+                    self.assertEqual(report["scanned_files"], 0)
+                    self.assertEqual(report["unresolved_paths"], [])
+                    finding, = report["findings"]
+                    self.assertEqual((finding["path"], finding["rule"], finding["message"]),
+                                     (str(pipe), "ML000-UNREADABLE", "not a regular file"))
 
     def test_overlapping_search_paths_count_each_path_once(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -332,7 +332,7 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
             for dp, dirs, names in os.walk(root, onerror=walk_error):
                 dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
                 files.extend(Path(dp) / name for name in sorted(names))
-        elif root.is_file() or (not root.exists() and root.suffix in exts):
+        elif root.suffix in exts or root.is_file():
             files = [root]
         else:
             directory_errors.append(str(root))
