@@ -4,7 +4,7 @@ A dependency-free static analyzer for Unicode identifier collisions, invisible m
 
 **Two visibly different Python names can become the same identifier. One changed letter in a time unit—`ms` to `Ms`—changes its value by a factor of `1,000,000,000`.** Both are detectable at the source before they enter a mathematical document or code review.
 
-Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no external dependencies. Findings ask for inspection rather than rewriting the source, and unreadable files are reported explicitly. The [rules below](#rules) state the covered characters and file types; this is a static check of those patterns, not a proof that every unflagged symbol is correct.
+Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no external dependencies. Findings ask for inspection rather than rewriting the source, and unreadable files are reported explicitly. The [rules below](#rules) state the covered characters and file types. An unflagged spacing can still change the native calculation: [arbitrary digit-block readings](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#what-can-the-spaces-and-digits-discern-together) can discern the digits and even the unknown radix without any unusual code point. This static analyzer does not test those arithmetic commitments.
 
 Across `1,092` real files in eight public [`TheCosmicPattern`](https://github.com/TheCosmicPattern) repositories, `mathlint` flagged `1` place to inspect (a notation page deliberately demonstrating `U+2061`) — reporting every hit for human review rather than rewriting code or inventing a false-positive rate.
 
