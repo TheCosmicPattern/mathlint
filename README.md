@@ -15,7 +15,7 @@ The [historical scan](#measured-on-real-repositories) illustrates why a detected
 | `ML001-PEP3131-COLLISION` | `.py` | Distinct raw identifier spellings (e.g. `U+03D5` straight phi vs `U+03C6` loopy phi) that collapse under Python’s PEP-3131 NFKC normalization. Hard keywords are not identifiers. On Python versions with opaque f-string tokens, replacement-field identifiers—including attribute names, keyword arguments and lambda parameters—are recovered from verified parser byte locations; literal portions are not names. Contextual soft keywords and full binding analysis are outside this rule. |
 | `ML002-HOMOGRAPH-ID` | `.py` | Listed Cyrillic lookalikes inside Python identifiers, including entirely Cyrillic names. A finding does not establish disguise or intent. |
 | `ML003-INVISIBLE-OP` | `.py`, `.md`, `.tex`, `.rst` | Invisible MathML operators (`U+2061`–`U+2064`) and all nine bidirectional embedding, override and isolate controls of Trojan Source, CVE-2021-42574 (`U+202A`–`U+202E`, `U+2066`–`U+2069`). |
-| `ML004-SI-AMBIGUITY` | `.md`, `.tex`, `.rst` | Reports the column of the unit after a number. In `Ms`, the attached prefix means mega: a megasecond contains a billion milliseconds. In `M s`, the prefix stands alone. Confirm the intended unit in context. |
+| `ML004-SI-AMBIGUITY` | `.md`, `.tex`, `.rst`, plus Python prose with `--unit-case` | Reports the column of the unit after a number. A megasecond (`Ms`) contains a billion milliseconds. In `M s`, the prefix stands alone. Confirm the intended unit in context. |
 | `ML000-UNREADABLE` | `.py`, `.md`, `.tex`, `.rst` | A file that cannot be read or decoded (a Python file in the encoding its PEP 263 declaration names, UTF-8 otherwise), or that the tokenizer cannot read, is reported rather than passed; every run prints how many files it attempted, inspected and could not read. A file not inspected is not a file found clean. |
 
 ## Install & Usage
@@ -53,12 +53,14 @@ In `.pre-commit-config.yaml`, register the hook under `repos`.
 ```yaml
 repos:
   - repo: https://github.com/TheCosmicPattern/mathlint
-    rev: 7efd91631376e8c5f40a96195d0e554d398847fc
+    rev: 4912787802061854918f4f6ec738f01b2ef3d07c
     hooks:
       - id: mathlint
 ```
 
 Run `pre-commit run mathlint --all-files` to scan the tracked `.py`, `.md`, `.tex` and `.rst` files. An extensionless Python executable lies outside the scanner's current scope and the hook skips it.
+
+Cross-file review needs the relevant files together. For example, under `id: mathlint`, set `pass_filenames: false` and `args: [--cross-file, src, tests]` in a project with those directories. When a matching file triggers the hook, that invocation inspects both directories, including their unmodified files. Choose directories whose spellings you want to compare.
 
 ## Measured on Real Repositories
 
