@@ -47,7 +47,7 @@ Exit code `1` means there are findings, including incomplete inputs. Exit code `
 
 ### What does zero mean here?
 
-An empty directory and a directory that could not be opened both yield zero scanned files, yet only the first warrants an empty inventory. The second emits `ML000` and appears in the JSON field `unresolved_paths` with no invented file count. A missing named Python file counts as one known attempt (`attempted_files = scanned_files + unreadable_files`). A named pipe called `incoming.py` likewise counts as one incomplete input without ever opening the pipe or blocking on a writer.
+An empty directory and a directory that could not be opened both yield zero scanned files, yet only the first warrants an empty inventory — the exact same separation between an **unread channel** and a **measured zero** formalized in [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/RESEARCH.md) (`4` vs. `2` minimal marks) and `comparison_rows()` (`hit` / `excluded` / `open`) in [`axioms`](https://github.com/TheCosmicPattern/axioms). The second emits `ML000` and appears in the JSON field `unresolved_paths` with no invented file count. A missing named Python file counts as one known attempt (`attempted_files = scanned_files + unreadable_files`). A named pipe called `incoming.py` likewise counts as one incomplete input without ever opening the pipe or blocking on a writer. Similarly, `ML001`–`ML004` catch places where silent normalization collapses an observable spelling (`φ` vs. `ϕ`, `ms` vs. `Ms`, or Greek `Π/π` bit-5 XOR jump `0x20 → 0x60`) by discarding its relocated encoding or unit dual.
 
 ### What does a reported location mean?
 
