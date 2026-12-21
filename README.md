@@ -4,6 +4,15 @@
 
 **Two visibly different Python names (`φ` vs. `ϕ`, or decomposed vs. precomposed letters) silently collapse into one identifier under PEP-3131, and a single uppercase slip (`ms` → `Ms`) multiplies a duration by `1,000,000,000`.** A zero-dependency Python `3.9+` static analyzer (CLI + `pre-commit` hook) for Unicode identifier collisions, invisible mathematical operators, bidirectional controls, and SI-prefix mistakes — reporting source locations and unreadable files explicitly without silently rewriting text.
 
+```text
+# demo.py:   ϕ = 1  /  φ = 2
+$ python3 -B mathlint.py demo.py
+demo.py:1: [ML001-PEP3131-COLLISION] Distinct identifiers normalize to 'φ' under PEP-3131 NFKC. 'φ' at 2:1 | 'ϕ' at 1:1
+Scanned 1 file (0 incomplete, 1 attempted), 0 unresolved paths, 1 findings.
+```
+
+> **Inspect directly:** [`mathlint.py`](mathlint.py) (`0` external dependencies) · [`tests/test_mathlint.py`](tests/test_mathlint.py) (`24/24` passing, incl. failing twins for every rule `ML000–ML004`) · [8-Repo Scan Results](#measured-on-real-repositories)
+
 ---
 
 <a id="rules"></a>
@@ -93,6 +102,6 @@ python3 -B -W error -m unittest discover -s tests -v
 python3 -B -W error mathlint.py .
 ```
 
-Licensed under [Apache-2.0](LICENSE). Typed absence separation (`typed_absence_non_collapse`) and false-join detection (`coarsened_sum_false_join_count`) are formalized in [`relational-distinction`](https://github.com/TheCosmicPattern/relational-distinction) (`179` bare-`Init` Lean 4 theorems · [`CROSS_KERNEL_MAP.md`](https://github.com/TheCosmicPattern/relational-distinction/blob/main/lean/CROSS_KERNEL_MAP.md)).
+Licensed under [Apache-2.0](LICENSE). Typed absence separation (`typed_absence_non_collapse`) and false-join detection (`coarsened_sum_false_join_count`) are formalized in [`relational-distinction`](https://github.com/TheCosmicPattern/relational-distinction) (bare-`Init` Lean 4 core · [`CROSS_KERNEL_MAP.md`](https://github.com/TheCosmicPattern/relational-distinction/blob/main/lean/CROSS_KERNEL_MAP.md)).
 
 [Explore connected scenes](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#can-an-unchanged-address-make-a-difference) · [Workshop Root (`TheCosmicPattern`)](https://github.com/TheCosmicPattern/TheCosmicPattern)
