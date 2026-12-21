@@ -1,14 +1,14 @@
 # mathlint — Catch Invisible Unicode, PEP-3131 Collisions & `10⁹×` Unit Errors
 
-> **Location:** [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern) › Scale I (Bit & Register) › **`mathlint`** · **Resolution:** Zero-Dep Python CLI & `pre-commit` Hook · **Mode:** Build & Audit · **Peers:** [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/START_HERE.md#4-invisible-text-tricks--silent-wrapping) (`START_HERE` §4 & Demo 5) · [`dossiers`](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#what-can-the-spaces-and-digits-discern-together) (`OP_20` spacing law) · [`axioms`](https://github.com/TheCosmicPattern/axioms/blob/main/shipping_pack/F1_16_LIES.md) (`F1_16_LIES`)
+> **Navigation:** [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern) › [Scene Atlas: Unchanged addresses](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#can-an-unchanged-address-make-a-difference) › **`mathlint`** · [Rules (`#rules`)](#rules) · [Real-Repo Scan](#measured-on-real-repositories) · Peers: [`START_HERE` §4](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/START_HERE.md#4-invisible-text-tricks--silent-wrapping) · [`dossiers` `OP_20`](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#what-can-the-spaces-and-digits-discern-together) · [`axioms` `F1_16_LIES`](https://github.com/TheCosmicPattern/axioms/blob/main/shipping_pack/F1_16_LIES.md)
 
-**Two visually distinct Python names (`φ` vs. `ϕ`, or decomposed vs. precomposed letters) silently collapse into one identifier under PEP-3131, and a single uppercase slip (`ms` → `Ms`) multiplies a duration by `1,000,000,000`.** As Scale I's character-and-notation guard inside [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern), `mathlint` is a zero-dependency Python `3.9+` static analyzer (CLI + `pre-commit` hook) that catches invisible mathematical operators, homograph look-alikes, bidi controls, cross-file identifier collisions, and SI-prefix mistakes without rewriting source files or silently passing unreadable inputs.
+**Two visibly different Python names (`φ` vs. `ϕ`, or decomposed vs. precomposed letters) silently collapse into one identifier under PEP-3131, and a single uppercase slip (`ms` → `Ms`) multiplies a duration by `1,000,000,000`.** A zero-dependency Python `3.9+` static analyzer (CLI + `pre-commit` hook) for Unicode identifier collisions, invisible mathematical operators, bidirectional controls, and SI-prefix mistakes — reporting source locations and unreadable files explicitly without silently rewriting text.
 
 ---
 
 <a id="rules"></a>
 
-## Headline Catches & Rules (`ML000–ML004`)
+## Outstanding Catches & Rules (`ML000–ML004`)
 
 Run `python3 -B mathlint.py path/to/repo` (`0` dependencies; audited **`1,092` files across 8 repositories** in one pass, isolating the single deliberate `U+2061` example in [Measured on Real Repositories](#measured-on-real-repositories)):
 
