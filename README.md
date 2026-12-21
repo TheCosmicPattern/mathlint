@@ -93,6 +93,6 @@ python3 -B -W error -m unittest discover -s tests -v
 python3 -B -W error mathlint.py .
 ```
 
-Licensed under [Apache-2.0](LICENSE). Typed absence separation (`typed_absence_non_collapse`) and false-join detection (`coarsened_sum_false_join_count`) are formalized in [`relational-distinction`](https://github.com/TheCosmicPattern/relational-distinction) (`179` bare-`Init` Lean 4 theorems · [`CROSS_KERNEL_MAP.md`](https://github.com/TheCosmicPattern/relational-distinction/blob/main/lean/CROSS_KERNEL_MAP.md)).
+Licensed under [Apache-2.0](LICENSE). Typed absence separation (`typed_absence_non_collapse`) and false-join detection (`coarsened_sum_false_join_count`) are formalized in [`relational-distinction`](https://github.com/TheCosmicPattern/relational-distinction) (bare-`Init` Lean 4 core · [`CROSS_KERNEL_MAP.md`](https://github.com/TheCosmicPattern/relational-distinction/blob/main/lean/CROSS_KERNEL_MAP.md)).
 
 [Explore connected scenes](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#can-an-unchanged-address-make-a-difference) · [Workshop Root (`TheCosmicPattern`)](https://github.com/TheCosmicPattern/TheCosmicPattern)
