@@ -1,8 +1,15 @@
-# mathlint — catch invisible notation errors
+# mathlint — Catch Invisible Unicode, PEP-3131 Collisions & `10⁹×` Unit Errors
 
-A dependency-free static analyzer for Unicode identifier collisions, invisible mathematical notation, bidirectional controls and SI-prefix mistakes. It reports the source location and character, without automatically changing the text.
+**Two visually distinct Python names (`φ` vs. `ϕ`, or decomposed vs. precomposed letters) normalize to the exact same identifier under PEP-3131, and a single uppercase slip (`ms` → `Ms`) multiplies a duration by `1,000,000,000`.** `mathlint` is a zero-dependency Python `3.9+` static analyzer (CLI + `pre-commit` hook) that pinpoints invisible mathematical operators, homograph look-alikes, bidi controls, cross-file identifier collisions, and SI-prefix mistakes without silently rewriting source files or hiding unreadable inputs.
 
-**Two visibly different Python names can become the same identifier. One changed letter in a time unit—`ms` to `Ms`—changes its value by a factor of `1,000,000,000`.** Both are detectable at the source before they enter a mathematical document or code review.
+## Headline Findings
+
+| Capability | Bottom-Line Catch | Scope & Command | Rule |
+|---|---|---|---|
+| **Cross-File PEP-3131 Collisions** | Catches distinct spellings (`φ` vs. `ϕ`, precomposed vs. decomposed accents) that collapse to one Python identifier — including inside nested f-strings, attributes, keyword args, and lambdas across separate modules. | `mathlint --cross-file .` | [`ML001-PEP3131-COLLISION`](#rules) |
+| **`10⁹×` SI-Prefix Case Errors** | Flags column-exact milli/mega shifts (`ms` vs. `Ms`, plus `mHz`/`MHz`, `mS`/`MS`, `mW`/`MW` under `--unit-case`) in Markdown, LaTeX, reStructuredText, and Python comments/strings, handling grouped digits and Unicode narrow no-break spaces. | `mathlint --unit-case path` | [`ML004-SI-AMBIGUITY`](#rules) |
+| **Invisible MathML, Bidi & Homographs** | Pinpoints zero-width marks (`U+200B–200D`, `U+2060`, `U+FEFF`), invisible MathML operators (`U+2061–2064`), bidirectional Trojan-Source controls, and mixed Cyrillic/Greek look-alikes in identifiers. | `mathlint path/to/repo` | [`ML002` / `ML003`](#rules) |
+| **Zero-Silent-Pass Accounting & Real Scan** | Separates empty directories from unreadable files/pipes (`attempted = scanned + unreadable`, never passing an uninspected file) and audited **`1,092` files across 8 repositories** in one pass, isolating the single deliberate `U+2061` example. | `mathlint --json .` + `pre-commit` | [`ML000-UNREADABLE`](#rules) · [Scan table](#measured-on-real-repositories) |
 
 Run `python3 -B mathlint.py path/to/repo` with Python `3.9+`; there are no external dependencies. Findings ask for inspection rather than rewriting the source, and unreadable files are reported explicitly. The [rules below](#rules) state the covered characters and file types. An unflagged spacing can still change the native calculation: [arbitrary digit-block readings](https://github.com/TheCosmicPattern/dossiers/blob/main/OPERATORS/OP_20_UNDERSCORE_BLANK_AND_SUBSCRIPT_SUPERSCRIPT_DOSSIER.md#what-can-the-spaces-and-digits-discern-together) can discern the digits and even the unknown radix without any unusual code point. This static analyzer does not test those arithmetic commitments.
 
