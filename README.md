@@ -11,6 +11,8 @@ demo.py:1: [ML001-PEP3131-COLLISION] Distinct identifiers normalize to 'φ' unde
 Scanned 1 file (0 incomplete, 1 attempted), 0 unresolved paths, 1 findings.
 ```
 
+**Which uses of a name survive the change?** In Python, assigning `ϕ = 1` and then `φ = 2` leaves both identifier expressions reading 2. The string keys in `{"ϕ": 1, "φ": 2}` still select different entries. A spelling change that preserves identifier lookup can alter a dictionary lookup in the very same program. [Substitution depends on the surrounding expression](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/RESEARCH.md#which-identifications-survive-further-relating). A finding preserves both source positions for that review.
+
 > **Inspect directly:** [`mathlint.py`](mathlint.py) (`0` external dependencies) · [`tests/test_mathlint.py`](tests/test_mathlint.py) (`24/24` passing, incl. failing twins for every rule `ML000–ML004`) · [8-Repo Scan Results](#measured-on-real-repositories)
 
 ---
