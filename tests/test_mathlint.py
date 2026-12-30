@@ -68,6 +68,46 @@ class TestMathlint(unittest.TestCase):
             second.write_text("φ = 2\n# ϕ\n", encoding="utf-8")
             self.assertEqual(self.report("--cross-file", root)[0], 0)
 
+    def test_name_query_preserves_the_occurrence_that_supplies_a_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "phase.py"
+            # Keep the dictionary, identifier count and computed values.
+            # Exchange only the spellings in the two debug fields.
+            for left, right in (("ϕ", "φ"), ("φ", "ϕ")):
+                line = 'labels = f"é {{ϕ}} {' + left + '=} {' + right + '=}"'
+                program = 'ϕ = 1\nφ = 2\nkeys = {"ϕ": 1, "φ": 2}\n' + line
+                env = {}
+                exec(program, env)
+                self.assertEqual(env["labels"], "é {ϕ} " + left + "=2 " + right + "=2")
+                self.assertEqual(len(env["keys"]), 2)
+                source.write_text(program, encoding="utf-8")
+                for query in ("ϕ", "φ"):
+                    rc, out = self.report("--name", query, source)
+                    self.assertEqual((rc, out["normalized"], out["finding_count"]), (1, "φ", 1))
+                    self.assertEqual([(r["line"], r["column"], r["spelling"]) for r in out["occurrences"]],
+                                     [(1, 1, "ϕ"), (2, 1, "φ"), (4, line.index(left+"=")+1, left),
+                                      (4, line.index(right+"=")+1, right)])
+
+    def test_complete_field_before_an_unfinished_expression(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root/"a.py", root/"b.py"
+            a.write_text('f"{ϕ=}"\n# φ\n', encoding="utf-8")
+            b.write_text('φ = 1\n', encoding="utf-8")
+            rc, single = self.report("--name", "φ", a)
+            self.assertEqual((rc, single["finding_count"]), (0, 0))
+            self.assertEqual(single["occurrences"], [
+                dict(path=str(a), line=1, column=4, spelling="ϕ")])
+            self.assertEqual(self.report("--name", "ϕ", b)[0], 0)
+            a.write_text('f"{ϕ=}"\nx = (\n', encoding="utf-8")
+            rc, joint = self.report("--name", "φ", "--cross-file", a, root)
+            self.assertEqual((rc, joint["unreadable_files"], joint["scanned_files"]), (1, 1, 1))
+            self.assertEqual([r["rule"][:5] for r in joint["findings"]], ["ML000", "ML001"])
+            self.assertEqual(joint["occurrences"], single["occurrences"] + [
+                dict(path=str(b), line=1, column=1, spelling="φ")])
+            a.write_text('f"ϕ {{ϕ}}"\n', encoding="utf-8")
+            self.assertEqual(self.report("--name", "φ", a)[1]["occurrences"], [])
+
     def test_scope_units_and_partial_tokens(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -102,6 +142,11 @@ class TestMathlint(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.assertEqual(self.report(root)[0], 0)
+            other = root / "plain.txt"
+            other.write_text("x\u2061y", encoding="utf-8")
+            for target in (root, other):
+                rc, outside = self.report(target)
+                self.assertEqual((rc, outside["attempted_files"], outside["unresolved_paths"]), (0, 0, []))
             rc, missing = self.report(root / "gone.py", root / "unlocated", root / "unlocated")
             self.assertEqual(rc, 1)
             self.assertEqual(missing["unresolved_paths"], [str(root / "unlocated")])
@@ -162,7 +207,38 @@ class TestMathlint(unittest.TestCase):
             other.write_text("5 Ms", encoding="utf-8")
             rc, report = self.report(root, child, other)
             self.assertEqual((report["scanned_files"], report["finding_count"]), (2, 2))
-            self.assertEqual({f["path"] for f in report["findings"]}, {str(child), str(other)})
+            self.assertCountEqual([(f["path"], f["column"]) for f in report["findings"]],
+                                  [(str(child), 3), (str(other), 3)])
+
+    def test_invisible_positions_survive_overlap_alias_and_relocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b, alias = (root/name for name in ("a.md", "b.md", "alias.md"))
+            a.write_text("x\u2061y\u2061z", encoding="utf-8")
+            originals = [a]
+            for use_link in (False, True):
+                if use_link:
+                    try:
+                        alias.symlink_to(a)
+                    except (OSError, NotImplementedError):
+                        # The independent copy was checked before trying a link.
+                        return
+                    originals.append(alias)
+                for copy, col in ((a.read_bytes(), 4), ("x\u2061yz\u2061".encode(), 5)):
+                    b.write_bytes(copy)
+                    expected = [(str(p), 1, j) for p in originals for j in (2, 4)]
+                    expected.extend([(str(b), 1, 2), (str(b), 1, col)])
+                    for paths in [(root, a, root), (*originals, root, b)]:
+                        code, out = self.report(*paths)
+                        self.assertEqual((code, out["scanned_files"]), (1, len(originals)+1))
+                        self.assertEqual(out["finding_count"], len(expected))
+                        found = [(r["path"], r["line"], r["column"]) for r in out["findings"]
+                                 if r["rule"] == "ML003-INVISIBLE-OP"]
+                        self.assertCountEqual(found, expected)
+                        # Substitute an existing location. Only its multiplicity
+                        # and the missing occurrence can expose this change.
+                        with self.assertRaises(AssertionError):
+                            self.assertCountEqual(found[1:] + [found[-1]], expected)
 
     def test_collision_keeps_repeated_occurrences_and_source_lines(self):
         text = "# heading\u2028still a comment\r\n\u03d5 = \u03c6 + \u03d5\r\n"
