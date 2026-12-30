@@ -1,32 +1,12 @@
 #!/usr/bin/env python3
-"""mathlint — Zero-Dependency Unicode Math Homograph, PEP-3131 NFKC Collision,
-MathML Invisible-Operator, Trojan-Source Bidi & SI Unit-Case Linter.
+"""Locate identifier collisions, lookalikes, invisible operators and unit slips.
 
-What this catches that standard linters miss:
-  1. ML001-PEP3131-COLLISION:
-     Detects when two distinct raw source identifiers (e.g. straight phi U+03D5 vs loopy
-     phi U+03C6, or styled math bold P vs Latin P) normalize to the same Python identifier spelling under PEP-3131.
-     Shared spelling does not establish shared binding.
-  2. ML002-HOMOGRAPH-ID:
-     Flags listed Cyrillic lookalikes (e.g. Cyrillic 'a'/'e'/'o'/'P'/'C')
-     inside Python identifiers, and selected Greek lookalikes in names containing Latin letters.
-  3. ML003-INVISIBLE-OP:
-     Flags selected zero-width marks, invisible MathML operators (U+2061..U+2064) and every bidirectional
-     embedding, override and isolate control used by Trojan Source
-     (CVE-2021-42574: U+202A..U+202E, U+2066..U+2069) in code or documentation.
-  4. ML004-SI-AMBIGUITY:
-     Flags `Ms` and `M s` after a number in prose. `Ms` is the SI symbol for the
-     megasecond (prefix M, unit s; SI Brochure, 9th ed.; ISO 80000-1), so it is
-     well defined, and its value is 10^9 times that of `ms` (millisecond). `M s` is
-     not an SI symbol at all: `M` alone is a prefix without a unit. Both are
-     flagged for a reader to confirm; neither is rewritten.
-  0. ML000-UNREADABLE:
-     Any `.py`, `.md`, `.tex`, or `.rst` file that cannot be read or decoded
-     (a Python file in the encoding its PEP 263 declaration names, UTF-8
-     otherwise), or a Python file the tokenizer cannot read, is reported rather
-     than passed in silence: a file not inspected is not a file found clean.
+Report the characters actually present. One normalized name can have
+several spellings and separate bindings. The command returns 1 for any
+finding, including incomplete inspection, and 0 for no findings among
+the selected inputs. See README.md for the scope of each rule.
 
-License: Apache-2.0 (Python 3.9+ stdlib only, exit code 0 = clean, 1 = findings).
+Python 3.9+ standard library. Apache-2.0.
 """
 from __future__ import annotations
 
@@ -105,6 +85,12 @@ class Finding:
     line: int
     rule: str
     message: str
+    column: int | None = None
+
+    @classmethod
+    def at(cls, path, line, column, rule, message, suffix=""):
+        """Keep one physical position for the printed and structured forms."""
+        return cls(str(path), line, rule, f"{message} at column {column}{suffix}", column)
 
 
 def unit_findings(path, line, text, extended, offset=0, *, spaces_and_tabs=False):
@@ -120,8 +106,8 @@ def unit_findings(path, line, text, extended, offset=0, *, spaces_and_tabs=False
             meaning = "m and M mean milli and mega. Either can be intended"
         else:
             continue
-        yield Finding(str(path), line, "ML004-SI-AMBIGUITY",
-                      f"Confirm {match[0]!r} at column {offset + match.start('unit') + 1}. {meaning}.")
+        yield Finding.at(path, line, offset + match.start("unit") + 1, "ML004-SI-AMBIGUITY",
+                         f"Confirm {match[0]!r}", f". {meaning}.")
 
 
 def _expression_names(tree):
@@ -177,14 +163,10 @@ def _legacy_field_locations(token, record):
     return False
 
 
-
-
 def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False,
                      python_time_units=False) -> List[Finding]:
     findings: List[Finding] = []
-    raw_by_nfkc: Dict[str, Set[str]] = {}
-    positions: Dict[str, List[str]] = {}
-    first_line_by_nfkc: Dict[str, int] = {}
+    local = {}
 
     # Source positions distinguish identifier occurrences, not merely their normalized spelling.
     seen = set()
@@ -193,29 +175,23 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
         if keyword.iskeyword(raw_name) or (line, column) in seen:
             return
         seen.add((line, column))
-        nfkc_name = unicodedata.normalize("NFKC", raw_name)
-        if occurrences is not None:
-            occurrences.setdefault(nfkc_name, []).append((str(path), line, column + 1, raw_name))
-        raw_by_nfkc.setdefault(nfkc_name, set()).add(raw_name)
-        positions.setdefault(raw_name, []).append(f"{line}:{column+1}")
-        first_line_by_nfkc[nfkc_name] = min(line, first_line_by_nfkc.get(nfkc_name, line))
+        name = unicodedata.normalize("NFKC", raw_name)
+        local.setdefault(name, []).append((str(path), line, column + 1, raw_name))
         has_latin = any(
             unicodedata.name(ch, "").startswith("LATIN ") for ch in raw_name
         )
         for index, ch in enumerate(raw_name):
             if has_latin and ch in GREEK_LOOKALIKES:
-                findings.append(Finding(str(path), line, "ML002-HOMOGRAPH-ID",
-                                        "Mixed identifier {!r} contains U+{:04X} {} at column {}".format(
-                                            raw_name, ord(ch), unicodedata.name(ch), column + index + 1)))
+                findings.append(Finding.at(path, line, column + index + 1, "ML002-HOMOGRAPH-ID",
+                                           f"Mixed identifier {raw_name!r} contains U+{ord(ch):04X} {unicodedata.name(ch)}"))
             if ch in CONFUSABLE_CHARS:
-                findings.append(Finding(str(path), line, "ML002-HOMOGRAPH-ID",
-                                        f"Identifier {raw_name!r} contains {CONFUSABLE_CHARS[ch]}"))
+                findings.append(Finding.at(path, line, column + index + 1, "ML002-HOMOGRAPH-ID",
+                                           f"Identifier {raw_name!r} contains {CONFUSABLE_CHARS[ch]}"))
 
     # Inspect before PEP-3131 normalization. A combining continuation can be a
     # separate token; extend only along contiguous physical source characters.
     consumed_until = (0, 0)
-    opaque_fstrings = []
-    incomplete = False
+    legacy_fields = False
     prose_tokens = {tokenize.STRING, tokenize.COMMENT, getattr(tokenize, "FSTRING_MIDDLE", -1)}
     review_prose = unit_case or python_time_units
     source_lines = list(io.StringIO(text, newline=None)) if review_prose else []
@@ -230,7 +206,17 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
                     findings.extend(unit_findings(path, line, source_lines[line - 1][start:end],
                                                   unit_case, start, spaces_and_tabs=not unit_case))
             if tok.type == tokenize.STRING and re.match(r"(?i)^(?:fr|rf|f)['\"]", tok.string):
-                opaque_fstrings.append(tok)
+                legacy_fields = True
+                # An older tokenizer can emit a whole f-string before a later
+                # error. Check this token now. A broken suffix must not erase
+                # a verified name or turn the literal beside it into a use.
+                try:
+                    complete = _legacy_field_locations(tok, record)
+                except (SyntaxError, ValueError, RecursionError):
+                    complete = False
+                if not complete:
+                    findings.append(Finding(str(path), tok.start[0], "ML000-UNREADABLE",
+                                            "replacement-field identifier location could not be verified"))
             if tok.type == tokenize.NAME and tok.start >= consumed_until:
                 end = tok.end[1]
                 while end < len(tok.line) and ("a" + tok.line[end]).isidentifier():
@@ -239,42 +225,33 @@ def scan_python_file(path: Path, text: str, *, occurrences=None, unit_case=False
                 consumed_until = (tok.start[0], end)
                 record(raw_name, *tok.start)
     except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
-        incomplete = True
         findings.append(
             Finding(str(path), getattr(exc, "lineno", None) or 0, "ML000-UNREADABLE",
                     f"tokenization incomplete ({type(exc).__name__}). Earlier findings and text checks are retained")
         )
 
-    # Before Python 3.12 a complete f-string is one STRING token. Even
-    # patch releases differ on AST byte offsets for conversion, multiline
-    # and nested fields. Verify each spelling against its expression.
-    if opaque_fstrings and not incomplete:
-        try:
-            ast.parse(text)
-        except (SyntaxError, ValueError, RecursionError) as exc:
-            findings.append(Finding(str(path), getattr(exc, "lineno", None) or 0,
-                                    "ML000-UNREADABLE", "replacement-field parsing incomplete"))
-        else:
-            for token in opaque_fstrings:
-                try:
-                    complete = _legacy_field_locations(token, record)
-                except (SyntaxError, ValueError, RecursionError):
-                    complete = False
-                if not complete:
-                    findings.append(Finding(str(path), token.start[0], "ML000-UNREADABLE",
-                                            "replacement-field identifier location could not be verified"))
+    else:
+        if legacy_fields:
+            try:
+                ast.parse(text)
+            except (SyntaxError, ValueError, RecursionError) as exc:
+                findings.append(Finding(str(path), getattr(exc, "lineno", None) or 0,
+                                        "ML000-UNREADABLE", "module parsing incomplete"))
 
-    for nfkc_name, raw_forms in raw_by_nfkc.items():
-        if len(raw_forms) > 1:
-            findings.append(
-                Finding(
-                    str(path),
-                    first_line_by_nfkc[nfkc_name],
-                    "ML001-PEP3131-COLLISION",
-                    f"Distinct identifiers normalize to {nfkc_name!r} under PEP-3131 NFKC. "
-                    + " | ".join(f"{name!r} at {', '.join(positions[name])}" for name in sorted(raw_forms)),
-                )
-            )
+    # Use the very same physical occurrences for local diagnostics,
+    # cross-file comparison and lookup, even when there is no collision.
+    for name, records in local.items():
+        if occurrences is not None:
+            occurrences.setdefault(name, []).extend(records)
+        forms = {}
+        for _, line, column, raw in records:
+            forms.setdefault(raw, []).append(f"{line}:{column}")
+        if len(forms) > 1:
+            findings.append(Finding(
+                str(path), records[0][1], "ML001-PEP3131-COLLISION",
+                f"Distinct spellings normalize to {name!r} under PEP-3131 NFKC. "
+                + " | ".join(f"{raw!r} at {', '.join(forms[raw])}" for raw in sorted(forms)),
+            ))
     return findings
 
 
@@ -283,8 +260,8 @@ def scan_generic_text(path: Path, text: str, check_si: bool = True, *, unit_case
     for lineno, line in enumerate(io.StringIO(text, newline=None), 1):
         for column, ch in enumerate(line, 1):
             if ch in INVISIBLE_MATH_OPS:
-                findings.append(Finding(str(path), lineno, "ML003-INVISIBLE-OP",
-                                        f"Hidden {INVISIBLE_MATH_OPS[ch]} at column {column}"))
+                findings.append(Finding.at(path, lineno, column, "ML003-INVISIBLE-OP",
+                                           f"Hidden {INVISIBLE_MATH_OPS[ch]}"))
         if check_si:
             findings.extend(unit_findings(path, lineno, line, unit_case))
     return findings
@@ -315,11 +292,12 @@ def read_source(fp: Path) -> tuple[str | None, str]:
 
 def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None = None,
                directory_errors: List[str] | None = None, *, cross_file=False, unit_case=False,
-               python_time_units=False) -> tuple[int, List[Finding]]:
+               python_time_units=False, occurrences=None) -> tuple[int, List[Finding]]:
     unreadable = [] if unreadable is None else unreadable
     directory_errors = [] if directory_errors is None else directory_errors
     scanned = 0
-    occurrences = {} if cross_file else None
+    if cross_file and occurrences is None:
+        occurrences = {}
     # A repeated traversal of the same path is not a second source occurrence.
     # Distinct paths (including symlink spellings and equal-byte files) remain distinct.
     seen_paths: Set[Path] = set()
@@ -360,8 +338,7 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
                 continue
             text, why = read_source(fp)
             if text is None:
-                # A file that could not be read was not inspected, and is reported as such: a clean
-                # result must say how many files it did not look at (outside audit, 2026-12-09).
+                # An incomplete input cannot count as a negative observation.
                 unreadable.append(str(fp))
                 all_findings.append(Finding(str(fp), 0, "ML000-UNREADABLE", f"not inspected: {why}"))
                 continue
@@ -376,7 +353,9 @@ def scan_paths(paths: List[Path], exts: Set[str], unreadable: List[str] | None =
                 scanned += 1
             all_findings.extend(scan_generic_text(fp, text, check_si=(fp.suffix in {".md", ".tex", ".rst"}),
                                                   unit_case=unit_case))
-    for name, records in sorted((occurrences or {}).items()):
+    if not cross_file:
+        return scanned, all_findings
+    for name, records in sorted(occurrences.items()):
         if len({path for path, _, _, _ in records}) < 2 or len({raw for _, _, _, raw in records}) < 2:
             continue
         records.sort()
@@ -392,20 +371,35 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("paths", nargs="+", type=Path)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--cross-file", action="store_true", help="also report spellings in different files that normalize to the same identifier")
+    ap.add_argument("--name", help="locate Python identifier spellings with this NFKC form, including singletons")
     ap.add_argument("--unit-case", action="store_true", help="review milli/mega units in prose, including Python comments and strings")
     ap.add_argument("--python-time-units", action="store_true",
                     help="review Ms and M s in Python comments and strings using spaces or tabs")
     args = ap.parse_args(argv)
+    if args.name is not None and not args.name.isidentifier():
+        ap.error("--name expects one Python identifier spelling")
+    occurrences = {} if args.name is not None else None
     unreadable: List[str] = []
     directory_errors: List[str] = []
     scanned, findings = scan_paths(args.paths, {".py", ".md", ".tex", ".rst"}, unreadable, directory_errors,
                                    cross_file=args.cross_file, unit_case=args.unit_case,
-                                   python_time_units=args.python_time_units)
+                                   python_time_units=args.python_time_units, occurrences=occurrences)
+    lookup = {}
+    if args.name is not None:
+        name = unicodedata.normalize("NFKC", args.name)
+        lookup = {"normalized": name, "occurrences": [
+            dict(path=p, line=i, column=j, spelling=s) for p, i, j, s in sorted(occurrences.get(name, ()))
+        ]}
     if args.json:
-        print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable), "attempted_files": scanned + len(unreadable),
-                          "unresolved_paths": directory_errors,
-                          "finding_count": len(findings), "findings": [asdict(f) for f in findings]}, indent=2))
+        print(json.dumps({"scanned_files": scanned, "unreadable_files": len(unreadable),
+                          "attempted_files": scanned + len(unreadable), "unresolved_paths": directory_errors,
+                          "finding_count": len(findings), "findings": [asdict(f) for f in findings],
+                          **lookup}, indent=2))
     else:
+        if lookup:
+            print(f"Python name {lookup['normalized']!r} · {len(lookup['occurrences'])} occurrences")
+            for item in lookup["occurrences"]:
+                print("{path}:{line}:{column}: {spelling!r}".format(**item))
         for f in findings:
             print(f"{f.path}:{f.line}: [{f.rule}] {f.message}")
         print(f"Scanned {scanned} file{'' if scanned == 1 else 's'} ({len(unreadable)} incomplete, "

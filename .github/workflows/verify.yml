@@ -14,50 +14,36 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
-        exclude:
-          # The hosted Ubuntu image no longer offers 3.9; it is run in the official container below.
-          - os: ubuntu-latest
-            python-version: "3.9"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install mathlint without external dependencies and smoke-test CLI
-        run: |
-          python3 -m pip install --no-deps -e .
-          mathlint .
-      - name: Run unit tests (with failing twins)
-        run: |
-          python3 -B -W error -m unittest discover -s tests -v
-      - name: Scan an option-like filename through the installed Git hook
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
-        run: |
-          python3 -m pip install pre-commit
-          cd "$(mktemp -d)"
-          git init -q
-          printf '%s\n' 'period = 3' > ./--period.py
-          git add -- --period.py
-          pre-commit try-repo "$GITHUB_WORKSPACE" mathlint --all-files --verbose > hook.log
-          cat hook.log
-          grep -F 'Scanned 1 file (0 incomplete, 1 attempted)' hook.log
+    uses: TheCosmicPattern/.github/.github/workflows/reusable-python-verify.yml@b20bc70ff31e7f5d1841b0992691d473e01a622a
+    with:
+      python_versions: '["3.9", "3.10", "3.11", "3.12", "3.13"]'
+      test_command: |
+        PYTHONWARNINGS=default python3 -m pip install --no-deps -e .
+        mathlint .
+        python3 -B -W error -m unittest discover -s tests -v
+        if [[ "$RUNNER_OS" != Linux || "$REQUESTED_PYTHON" != 3.11 ]]; then exit 0; fi
 
-  verify-py39-linux:
-    runs-on: ubuntu-latest
-    container:
-      image: python:3.9
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install mathlint without external dependencies and smoke-test CLI (Python 3.9, Linux)
-        run: |
-          python3 -m pip install --no-deps -e .
-          mathlint .
-      - name: Run unit tests (with failing twins)
-        run: |
-          python3 -B -W error -m unittest discover -s tests -v
+        # A hook can visit both files and miss a collision across them.
+        # Keep the option-like filename and test the installed command too.
+        export PYTHONWARNINGS=default
+        python3 -m pip install pre-commit
+        cd "$(mktemp -d)"
+        git init -q
+        mkdir src tests
+        printf '%s\n' 'period = 3' > ./--period.py
+        printf '%s\n' 'f"{ϕ=}"' > src/a.py
+        printf '%s\n' 'φ=2' > tests/b.py
+        git add -- --period.py src tests
+        pre-commit try-repo "$GITHUB_WORKSPACE" mathlint --all-files --verbose | tee hook.log
+        grep -F 'Scanned 3 files (0 incomplete, 3 attempted)' hook.log
+        code=0
+        mathlint --cross-file --name φ --json src tests > names.json || code=$?
+        test "$code" = 1
+        python3 -I - <<'PY'
+        import json
+        from pathlib import Path
+        reply = json.loads(Path("names.json").read_text())
+        found = [(r["path"], r["column"], r["spelling"]) for r in reply["occurrences"]]
+        assert sorted(found) == [("src/a.py", 4, "ϕ"), ("tests/b.py", 1, "φ")]
+        assert [row["rule"] for row in reply["findings"]] == ["ML001-PEP3131-COLLISION"]
+        PY
