@@ -71,12 +71,12 @@ For quantities, the diagnostic quotes all groups and points to the unit. In `−
 
 ### `pre-commit` Hook
 
-In `.pre-commit-config.yaml`, register the hook under `repos`.
+In `.pre-commit-config.yaml`, pin the implementation you inspected. This example uses the revision with `--name` and physical columns in JSON.
 
 ```yaml
 repos:
   - repo: https://github.com/TheCosmicPattern/mathlint
-    rev: 4436a478f9079b05e1b428253a9e9895052290d0
+    rev: 3faabdf0f39199809a4a348d7ff4405cbbbdc4ee
     hooks:
       - id: mathlint
 ```
