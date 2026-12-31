@@ -103,7 +103,7 @@ These are historical results from 2026-12-06, before repeated invisible characte
 | `TheCosmicPattern/Rubicon` | 9 | 0 |
 | **Total** | **1,092** | **1** |
 
-The single finding located `U+2061` between `cos` and `x`, an intentional [function application](https://github.com/TheCosmicPattern/dossiers/blob/7c9b750/FIELDS/05_NOTATION/00_NOTATION_ATLAS.md#L41). To measure false alarms among flagged files, classify those files and compute `FP/(FP+TP)`. To estimate `FP/(FP+TN)` among genuinely clean files, inspect unflagged files too. Use the same labeling unit throughout.
+The single finding located `U+2061` between `cos` and `x`, an intentional [function application](https://github.com/TheCosmicPattern/dossiers/blob/4c3432c/FIELDS/05_NOTATION/00_NOTATION_ATLAS.md#L41). To measure false alarms among flagged files, classify those files and compute `FP/(FP+TP)`. To estimate `FP/(FP+TN)` among genuinely clean files, inspect unflagged files too. Use the same labeling unit throughout.
 
 ## Verification
 
